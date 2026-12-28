@@ -50,7 +50,7 @@ export function workshop({panel,modal,game,act,costIcons,home}){
        return '<div class="forgeLine">'+symbol(tools[i],42)+'<div><strong>'+name+' Lv.'+level+'</strong><span>'+stats(i,level,rank)+'</span>'+next+'</div>'+
          (cost?'<button class="gold" data-w="'+i+'" data-lv="'+level+'" '+(!available||busy||!active?'disabled':'')+'><b>'+
            (!available?'자재 부족':'Lv.'+(level+1)+' 강화')+'</b><span class="ore">'+costIcons(cost)+'</span></button>':'<b class="maxed">완성</b>')+'</div>'
-     }).join('')+'<div class="benchMsg">내 특성을 반영한 수치입니다. 기지 보너스는 전투 때 더해져요. 5마리마다 목재 2개와 돌 1개, 10마리마다 수정 1개도 창고에 들어옵니다.</div>'
+     }).join('')+'<div class="benchMsg">내 특성을 반영한 수치입니다. 기지 보너스는 전투 때 더해져요. 5마리마다 목재 2개와 돌 2개, 10마리마다 수정 1개도 창고에 들어옵니다.</div>'
  }
  function training(m,me,busy){
    const edit=['lobby','day'].includes(m.phase)&&!me.revive&&!busy
