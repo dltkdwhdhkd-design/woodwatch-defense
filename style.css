@@ -643,3 +643,31 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
  .skillRow{padding-block:4px}
  #smithy .benchMsg{margin:7px 0;font-size:13px}
 }
+.kickRow,.champion{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #53698d;background:#182744;border-radius:9px;margin:10px 0}
+.dangerBtn{background:#a32d42;border:2px solid #f28282;color:white;font-size:15px;padding:9px 16px;border-radius:8px}
+.champion,.teamCard.victor{background:#413426;border:2px solid #ffcd56;box-shadow:0 0 16px #ffc34d22}
+.champion{justify-content:center;font-size:22px}
+.champion strong,.victor .teamFoot strong{color:#ffdf78}
+#arena .grades{grid-template-columns:repeat(3,1fr)}
+#arena .grades button[data-grade="8"]{order:3}
+#arena .grades button[data-grade="7"]{order:2}
+#arena .grades button:disabled{opacity:.7;filter:saturate(.45)}
+#arena .grades small{font-size:13px}
+#arena .grades button{display:grid;grid-template-columns:auto 1fr;gap:2px;padding:6px 4px}
+#arena .grades button>img{grid-row:span 2;align-self:center}
+#arena .grades .cash{justify-content:center}
+@media(max-width:450px){#arena .grades button{display:flex;flex-direction:column}}
+
+#arena .raidRoute{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;color:#ffdf94;margin:10px 0 7px}
+#arena .raidRoute span{color:#c7d8f1;font-size:13px}
+#arena .raidTargets{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:6px}
+#arena .raidTargets button{display:flex;justify-content:center;align-items:center;gap:5px;min-height:42px;border:2px solid #506a91;background:#243c60;color:#f0f5ff;border-radius:7px;padding:5px 2px;font-size:15px}
+#arena .raidTargets button:disabled{opacity:.53}
+#arena .raidTargets small{font-size:12px;color:#c2d7f4}
+#arena .raidTargets button:enabled:hover{border-color:#98cfff}
+#arena .raidTargets button[aria-pressed=true]{color:#fff0bb;background:#674923;border-color:#ffcf66;box-shadow:inset 0 0 0 1px #aa7737}
+#arena .raidTargets button[aria-pressed=true] small{color:#ffdf94}
+@media(max-width:450px){
+ #arena .raidTargets{grid-template-columns:repeat(auto-fit,minmax(77px,1fr));gap:4px}
+ #arena .raidTargets button{flex-direction:column;gap:1px;font-size:14px}
+}

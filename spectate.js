@@ -49,7 +49,7 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
      return n?model.name+' '+n:''
    }).filter(Boolean).join(' · ')).filter(Boolean).join('<br>')
    const wave=m.phase==='day'?'낮 · '+Math.ceil(m.left)+'초':m.phase==='night'?'밤 · 남은 적 '+(m.total-m.count+m.enemies.length+m.extra):
-     m.phase==='lobby'?'시작 대기':m.forfeit?'전원 퇴장':m.phase==='lost'?'기지 함락':'방어 성공'
+     m.phase==='lobby'?'시작 대기':m.forfeit?'전원 퇴장':m.phase==='lost'?'기지 함락':m.team+'조 우승!'
    const goods=['wood','rock','gem','coin'].map((kind,i)=>
     '<span title="'+['목재','돌','수정','금화'][i]+'">'+symbol(kind,21)+(i===3?m.gold:m.stock[i])+'</span>').join('')
    update($('watchStats'),`

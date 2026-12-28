@@ -1,28 +1,32 @@
 import {items} from './world.js'
-export const monsters=['슬라임','고블린','오크','오크 왕','파괴병','해골 궁수','밤박쥐']
-export const fares=[5,10,18,55,24,20,16]
+export const monsters=['슬라임','고블린','오크','오크 왕','파괴병','해골 궁수','밤박쥐','와이번','드래곤']
+export const fares=[5,10,18,55,24,20,16,45,140]
 export const counters=[
  '느린 근접 무리 · 지팡이로 한꺼번에 공격',
  '빠른 접근 · 방벽으로 길목 차단',
  '두꺼운 갑옷 · 서리로 늦추고 집중 공격',
- '5일마다 등장 · 돌벽과 강화 무기로 집중 공격',
+ '지상 보스 · 돌벽과 강화 무기로 집중 공격',
  '방벽에 3배 피해 · 돌벽과 수리로 버티며 먼저 처치',
  '멀리서 사격 · 붉은 조준선에서 벗어나 활로 반격',
- '방벽과 장검 무시 · 일반 화살탑이 우선 조준'
+ '방벽과 장검 무시 · 일반 화살탑이 우선 조준',
+ '비행 · 화살탑을 먼저 습격해요. 활로 집중 공격하세요.',
+ '최종 보스 · 붉은 원을 피하고 활과 지팡이로 화염 숨결을 막으세요.'
 ]
 // Every team gets the same natural wave. Paid raids are additional.
 export const specialty=day=>[6,4,5][(day-1)%3]
-export function waveType(day,i){
- if(day%5===0&&i===4)return 3
+export function waveType(day,i,total){
+ if(day%10===0&&i===(total==null?4:total-1))return 8
+ if(day%10===5&&i===4)return 3
+ if(day>=4&&i%24===12)return 7
  if(i%6===2)return specialty(day)
  if(day>=3&&i%12===5)return specialty(day+1)
  if(day>=3&&i%12===10)return specialty(day+2)
  return day>=2&&i%4===3?2:i%3===0?0:1
 }
-export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day%5===0?[3]:[])]
+export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day>=4?[7]:[]),...(day%5===0?[waveType(day,4)]:[])]
 export const values=[2,3,6]
 export const raidLimit=12 // practice
-export const unlockDay=[2,3,4,6,5,5,4]
+export const unlockDay=[2,3,4,6,5,5,4,7,11]
 export const raidCap=day=>day<2?0:Math.min(6,day)
 export const eliteCap=day=>day<4?0:day===4?1:2
 // Client quotes and server transactions use the same rules. The receiver's
@@ -33,9 +37,9 @@ export function raidIssue(src,dst,type,n){
  if(Math.min(src.day,dst.day)<unlockDay[type])return monsters[type]+' 파견은 양쪽 모두 '+unlockDay[type]+'일차부터 가능해요.'
  if(src.sent+n>raidCap(src.day))return '우리 조의 오늘 파견 한도를 넘어요.'
  if(dst.received+n>raidCap(dst.day))return '상대 조가 오늘 받을 수 있는 수를 넘어요.'
- if(type===3){
-   if(dst.day%5===0)return '오크 왕이 자연 등장하는 밤에는 보낼 수 없어요.'
-   if(n>1||src.kingSent||dst.kingReceived)return '오크 왕은 하루에 한 조당 한 마리만 보내거나 받을 수 있어요.'
+ if(type===3||type===8){
+   if(dst.day%5===0)return '보스가 자연 등장하는 밤에는 보낼 수 없어요.'
+   if(n>1||src.kingSent||dst.kingReceived)return '오크 왕·드래곤은 합쳐서 하루에 한 조당 한 마리만 보내거나 받을 수 있어요.'
  }
  if(type>=2&&((src.eliteSent||0)+n>eliteCap(src.day)||(dst.eliteReceived||0)+n>eliteCap(dst.day)))
    return '오크와 특수 적을 합친 하루 한도를 넘어요.'
@@ -118,7 +122,7 @@ export function deal(m,other,o){
        if(type>=2){
          b.eliteSent=(b.eliteSent||0)+n
          target.eliteReceived=(target.eliteReceived||0)+n
-         if(type===3)b.kingSent=target.kingReceived=true
+         if(type===3||type===8)b.kingSent=target.kingReceived=true
        }
      }else if(b.sent+n>raidLimit||target.received+n>raidLimit)return '한 조가 하루에 보내거나 받을 수 있는 한도는 '+raidLimit+'마리예요.'
      b.gold-=amount;b.sent+=n;target.received+=n

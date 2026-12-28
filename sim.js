@@ -171,8 +171,8 @@ export function control(p,input={},now=0){
 function enemy(m,raider){
  let i=raider?m.total+m.bank.queue.length:m.count++,sides=nightly[Math.min(4,m.day-1)]
  let side=sides[(i+Math.floor(i/7))%sides.length],lane=(i+Math.floor(i/3))%3
- let type=raider?.type??waveType(m.day,i)
- let hp=Math.round(([28,41,92,650,105,43,31][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
+ const type=raider?.type??waveType(m.day,i,m.total)
+ let hp=Math.round(([28,41,92,650,105,43,31,150,1050][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
  let pt=polar(side,(lane-1)*242+(i*41%105)-52,entry(side))
  m.enemies.push({...pt,raid:raider?.from,id:++m.serial,type,side,lane,hp,max:hp,cd:0,frost:0})
 }
@@ -181,7 +181,7 @@ function hurt(m,e,n){
  e.hp=Math.max(0,e.hp-Math.round(n));e.flash=.12
  if(!e.hp){
    m.kills++
-   earnGold(m,'kill',[1,2,4,10,5,4,3][e.type])
+   earnGold(m,'kill',[1,2,4,10,5,4,3,7,22][e.type])
    // Every source of damage contributes, including thorns, fire and towers.
    if(m.kills%5===0){
      m.stock[0]+=2;m.stock[1]++
@@ -198,8 +198,8 @@ function towerTarget(m,p,r){
  for(const e of m.enemies){
    const d=dist(e,p)
    if(!e.hp||d>r)continue
-   if(!p.variant&&target&&(target.type===6)!==(e.type===6)){
-     if(e.type===6){best=d;target=e}
+   if(!p.variant&&target&&(target.type>=6)!==(e.type>=6)){
+     if(e.type>=6){best=d;target=e}
    }else if(d<=best){best=d;target=e}
  }
  return target
@@ -235,7 +235,7 @@ function progressStrike(m,p,power){
  if(s.w===0){
    for(const e of m.enemies){
      const d=dist(s,e),dot=(e.x-s.x)*s.dx+(e.y-s.y)*s.dy
-     if(e.hp&&e.type!==6&&d<=weapon.range&&dot>=d*Math.cos(weapon.halfArc))hit(e)
+     if(e.hp&&e.type<6&&d<=weapon.range&&dot>=d*Math.cos(weapon.halfArc))hit(e)
    }
    s.done=true;return
  }
@@ -246,7 +246,7 @@ function progressStrike(m,p,power){
  for(const e of m.enemies){
    if(!e.hp)continue
    const x=e.x-s.x,y=e.y-s.y,along=x*s.dx+y*s.dy,across=x*s.dy-y*s.dx
-   const radius=[11,12,15,21,16,12,13][e.type]+(s.w===2?3:0)
+   const radius=[11,12,15,21,16,12,13,18,26][e.type]+(s.w===2?3:0)
    if(along<0||along===0&&across!==0||Math.abs(across)>radius)continue
    const half=Math.sqrt(Math.max(0,radius*radius-across*across))
    if(along+half<start||along-half>stop)continue
@@ -261,12 +261,12 @@ function progressStrike(m,p,power){
 }
 function hitDefense(m,e,obj,point){
  const core=m.build[0],player=obj.weapon!=null
- let dmg=[8,12,21,46,16,13,10][e.type]+m.day*2
+ let dmg=[8,12,21,46,16,13,10,23,48][e.type]+m.day*2
  if(player)dmg=Math.round(dmg*.64*(1-.1*(obj.skills?.[3]||0)))
  if(obj.kind==='wall'){
    if(e.type===4)dmg*=3
    if(obj.variant===1)dmg=Math.max(1,dmg-(3+2*obj.lv))
-   if(obj.variant===2&&e.type!==5){
+   if(obj.variant===2&&e.type!==5&&e.type!==8){
      emit(m,'thorn',obj,e);hurt(m,e,6+8*obj.lv)
    }
  }
@@ -302,10 +302,33 @@ function rangedTurn(m,e,dt){
  if(point&&!e.cd)e.aim={x:point.x,y:point.y,left:.72}
  return !!point
 }
+function dragonBreath(m,e,dt){
+ if(!e.aim){
+   if(dist(e,anchor)>108)return false
+   if(!e.cd)e.aim={...anchor,left:1.4}
+   return true
+ }
+ const a=e.aim
+ a.left-=dt
+ if(a.left>0)return true
+ emit(m,'breath',e,a)
+ for(const q of m.players)if(q.hp>0&&dist(q,a)<=46)hitDefense(m,e,q,q)
+ for(const b of m.pieces)if(b.hp>0&&boxDistance(b,a)<=46)hitDefense(m,e,b,b)
+ hitDefense(m,e,m.build[0],anchor)
+ delete e.aim;e.cd=2.1
+ return true
+}
 function enemyTurn(m,e,dt,pace){
+ if(e.type===8&&dragonBreath(m,e,dt))return
  if(e.type===5&&rangedTurn(m,e,dt))return
- const flyer=e.type===6,breaker=e.type===4
+ const flyer=e.type>=6,breaker=e.type===4
  let target=anchor,obj=m.build[0],blocked=dist(e,anchor)<=26
+ if(e.type===7&&!blocked){
+   let best=120
+   for(const b of m.pieces)if(b.hp&&b.kind==='tower'&&dist(e,b)<best){
+     best=dist(e,b);target=obj=b;blocked=best<=22
+   }
+ }
  if(!flyer){
    let nearest=86
    for(const b of m.pieces){
@@ -339,7 +362,9 @@ function step(m,dt){
    m.left-=dt
    if(m.left<=1e-8)night(m)
  }
- if(inNight&&m.count<m.total){
+ // Every tenth night, clear the main wave before the dragon lands.
+ const waitForBoss=m.day%10===0&&m.count===m.total-1&&(m.enemies.length||m.bank?.queue.length)
+ if(inNight&&m.count<m.total&&!waitForBoss){
    m.delay-=dt
    if(m.delay<=0){enemy(m);m.delay=Math.max(.32,.96-.085*m.day-.08*(m.party-1))}
  }
@@ -395,7 +420,6 @@ function step(m,dt){
  m.pieces=m.pieces.filter(b=>b.hp>0)
  m.enemies=m.enemies.filter(e=>e.hp)
  if(m.count===m.total&&!m.enemies.length&&!m.bank?.queue.length){
-   if(m.day===5&&!m.team&&!m.practice){m.phase='won';return}
    if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,eliteSent:0,eliteReceived:0,kingSent:false,kingReceived:false})}
    m.phase='day';m.day++;m.left=DAY_LATER
    for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}

@@ -27,7 +27,7 @@ for(let side=0;side<4;side++){
 }
 demo.build[0].lv=2
 let m=null,me=null,room='',token='',seq=0,pending=[],busy=false,lastUpdate=0,lastVersion=0,was=0,goal=null,focus=-1
-let team=0,packet=0,lastStamp=-1,flights=0,localHero=null,buildMode='',rotation=0,cursor=null,point=null,touchBuild=false,needSync=false
+let team=0,raidTarget=0,packet=0,lastStamp=-1,flights=0,localHero=null,buildMode='',rotation=0,cursor=null,point=null,touchBuild=false,needSync=false
 let rtt=0,lastMeter=0,rejected=0
 let remembered=null
 let pointerAim=null,dragAim=null,localStrike=null,nextStrike=0
@@ -62,12 +62,12 @@ const smith=workshop({panel,modal,game:()=>({m,me,pending}),act,costIcons,home:(
 const mapUI=tactics({panel,modal,game:()=>({m,me}),send:act,toast})
 modal.oncancel=e=>{if(modal.dataset.lock)e.preventDefault()}
 function guide(){
- panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>기지를 가장 오래 지킨 조</strong>가 승리합니다. 일반 방은 다섯 밤을 막으면 승리합니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
+ panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>마지막까지 살아남은 조</strong>가 승리합니다. 매일 적의 수와 힘이 늘고 10일마다 드래곤이 등장해요. 기지가 버티면 11일차 이후에도 계속됩니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
  '<h3>낮 · 채집과 건설</h3><p>첫날 낮은 42초, 그다음부터는 36초예요. 시간이 다 되면 자동으로 밤이 시작됩니다.</p><p>WASD나 방향키로 움직이세요. 이동할 곳을 클릭하거나 화면의 조이스틱을 사용해도 됩니다.</p><p>통나무, 바위, 수정, 상자를 누르거나 가까이 가서 <strong>E</strong>로 채집하세요. 배낭은 18개까지 담습니다. 중앙 성에 가져와 보관해야 모두 쓸 수 있어요.</p>'+
  '<h3>전술 지도 · M</h3><p>전술 지도에서 자원, 대원, 몬스터와 화살탑 사거리를 확인하세요. 흰 테두리가 나, 노란 화살표가 습격 방향입니다. 지도를 누르면 같은 조 대원에게 6초간 지원 신호가 보입니다.</p>'+
  '<h3>특성과 대장간 · B</h3><p>대기실이나 낮에 내 특성을 자유롭게 찍으세요. 3점으로 시작해 아침마다 2점씩, 최대 12점까지 얻습니다. 낮에는 무료로 다시 나눌 수 있어요. 조원이 낮에 중앙 성에서 무기를 강화하면 모두가 그 무기를 강화된 상태로 씁니다. 무기는 언제든 교체할 수 있어요.</p>'+
  '<p>조 전체가 5마리 처치할 때마다 목재 2개와 돌 1개, 10마리마다 수정 1개도 창고에 쌓입니다. 타워와 가시나무벽으로 처치해도 포함돼요.</p>'+
- '<p>습격 정보에서 오늘 밤의 주요 적을 확인하세요. 파괴병은 방벽에 세 배 피해를 줍니다. 해골 궁수의 붉은 조준선을 피하세요. 밤박쥐는 방벽을 통과하니 활이나 지팡이로 맞히세요. 일반 화살탑은 밤박쥐를 우선 공격합니다.</p>'+
+ '<p>습격 정보에서 오늘 밤의 주요 적을 확인하세요. 파괴병은 방벽에 세 배 피해를 줍니다. 해골 궁수의 붉은 조준선을 피하세요. 밤박쥐는 방벽을 통과하니 활이나 지팡이로 맞히세요. 일반 화살탑은 공중 적을 우선 공격합니다. 와이번은 화살탑을 노려요. 드래곤의 화염 숨결은 붉은 원 안의 기지, 시설, 대원 모두에 피해를 줘요.</p>'+
  '<h3>자유 건설</h3><p><strong>4 방벽 · 5 화살탑</strong>을 고르고 카드나 Q로 종류를 바꾸세요. 빈 땅을 골라 설치하세요. 초록은 설치 가능, 빨강은 불가입니다. 방벽은 R로 돌리고 끝을 맞춰 이을 수 있어요. 화살탑의 점선은 사거리입니다. PC는 클릭, 터치는 위치를 고른 뒤 설치를 누르세요. Esc 또는 우클릭으로 마칩니다.</p>'+
  '<p>나무벽은 저렴하고 돌벽은 타격마다 피해를 줄여요. 가시나무벽은 적이 때릴 때 반격합니다. 화살탑은 사거리가 길고 빠릅니다. 서리 화살탑은 2초간 주변 적을 45% 느리게 하고, 불화살탑은 2초 동안 네 번 피해를 줍니다. 입구에서 적을 모아 두 효과를 겹쳐 보세요.</p>'+
  '<p>성에서 먼 외곽에는 더 많은 자원이 있어요. M으로 지도를 확인하고, 밤이 오기 전에 성으로 돌아오세요.</p>'+
@@ -118,7 +118,7 @@ async function connect(op,id=0,key='',targetCode=''){
    if(r.classroom){$('error').textContent='';school.open(code,token,false,r.classroom);return}
    if(!r.state){
      $('error').textContent=r.error||'잠시 후 다시 시도하세요'
-     if(r.gone){local('woodTeam'+code,'');local('woodKey'+code,'')}
+     if(r.gone){local('woodTeam'+code,'');local('woodKey'+code,r.kicked?token:'')}
      return $('error').textContent
    }
    beginGame(r.code,r.state.team||0)
@@ -131,6 +131,7 @@ async function connect(op,id=0,key='',targetCode=''){
  finally{busy=false;$('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=false}
 }
 function beginGame(code,id){
+ raidTarget=0
  rtt=lastMeter=rejected=0;lastSend=0;lastUpdate=performance.now()
  nextStrike=0;localStrike=null;epoch++;room=code;team=id;lastVersion=0;lastStamp=-1;packet=0;flights=0;pending=[];seq=0;was=0;connected=true
  m=me=localHero=null;resetInput();needSync=false;point=cursor=remembered=null;buildMode='';focus=-1;rotation=0
@@ -164,12 +165,13 @@ function practiceMenu(){
 function openArena(){
  if(!m||(!team&&!m.practice))return
  showArena({game:m,modal,panel,randomKey,symbol,redraw:render,back:results,
+   selected:raidTarget,onSelect:id=>{raidTarget=id},
    request:order=>post({op:'arena',code:room,team,token,order})})
 }
 $('market').onclick=openArena
-function leave(notify=true){
+function leave(notify=true,kicked=false){
  if(notify&&room)post({op:'leave',token,code:room,team}).catch(()=>{})
- if(room){local('woodKey'+room,'');local('woodTeam'+room,'')}
+ if(room){local('woodKey'+room,kicked?token:'');local('woodTeam'+room,'')}
  epoch++;m=me=localHero=null;room='';team=0;flights=0;resetInput();pending=[];busy=false;buildMode='';point=cursor=remembered=null
  modal.close();$('variants').hidden=$('construction').hidden=true;history.replaceState({},'',gameURL());toast('')
  document.body.className='home';$('menu').hidden=false;showCode(false)
@@ -193,7 +195,9 @@ function roster(){
 }
 function results(){
  const won=m.phase==='won'
- panel(won?'다섯 밤 방어 성공!':'기지 함락','<p>'+m.day+'일차 · '+(team?'생존 '+duration(m.survived)+' · ':'')+'처치 '+m.kills+' · 남은 체력 '+m.build[0].hp+'</p>'+m.players.map(p=>'<div style="margin:12px 0"><strong style="color:'+colors[p.id]+'">'+safe(p.name)+'</strong><br>채집 '+p.gathered+'개 · 건설/정비 '+p.builds+'회 · 처치 '+p.kills+'</div>').join('')+'<div class="actions"><button class="plain" id="exit">나가기</button>'+(m.practice?'<button class="gold" id="retrySolo">다시 연습</button>':host()?'<button class="gold" id="again">다시 준비</button>':(team?'<button class="gold" id="rankings">생존 순위</button>':'방장의 재시작 대기 중'))+'</div>',true)
+ const title=won?(team?team+'조 최후 생존!':'방어 성공!'):m.forfeit?'전원 퇴장':'기지 함락'
+ const award=m.champion?'<div class="champion">'+symbol('crest',43)+'<strong>'+m.champion+'조 우승</strong></div>':''
+ panel(title,award+'<p>'+m.day+'일차 · '+(team?'생존 '+duration(m.survived)+' · ':'')+'처치 '+m.kills+' · 남은 체력 '+m.build[0].hp+'</p>'+m.players.map(p=>'<div style="margin:12px 0"><strong style="color:'+colors[p.id]+'">'+safe(p.name)+'</strong><br>채집 '+p.gathered+'개 · 건설/정비 '+p.builds+'회 · 처치 '+p.kills+'</div>').join('')+'<div class="actions"><button class="plain" id="exit">나가기</button>'+(m.practice?'<button class="gold" id="retrySolo">다시 연습</button>':host()?'<button class="gold" id="again">다시 준비</button>':(team?'<button class="gold" id="rankings">생존 순위</button>':'방장의 재시작 대기 중'))+'</div>',true)
  $('exit').onclick=()=>leave();if($('again'))$('again').onclick=()=>act('again')
  if($('retrySolo'))$('retrySolo').onclick=practice
  if($('rankings'))$('rankings').onclick=openArena
@@ -291,13 +295,13 @@ function accept(r,sent,requestId){
  for(const a of pending)if(a.cmd==='weapon')me.weapon=a.weapon
  if(me.msgId&&me.msgId!==old?.msgId)toast(me.message,1150)
  if(team&&prev&&m.bank?.notice&&m.bank.notice!==prev.bank?.notice)toast(m.bank.notice)
- if(prev&&prev.round!==m.round){was=0;modal.close();modal.dataset.lock=''}
+ if(prev&&prev.round!==m.round){raidTarget=0;was=0;modal.close();modal.dataset.lock=''}
  if(prev?.phase!==m.phase){
    if(m.phase==='day')toast(m.day+'일차 · 낮이 밝았습니다')
    if(m.phase==='night'){sound(160,.45);toast('밤이 시작됐습니다! 기지를 지키세요')}
    if(['won','lost'].includes(m.phase))results()
    else if(modal.dataset.lock){modal.dataset.lock='';modal.close()}
- }else if(['won','lost'].includes(m.phase)&&prev.host!==m.host)results()
+ }else if(['won','lost'].includes(m.phase)&&(prev.host!==m.host||prev.champion!==m.champion))results()
  if(prev&&prev.round===m.round){
    if(!modal.open){
      const enhanced=weapons.findIndex((_,i)=>gearLevel(m,i)>gearLevel(prev,i))
@@ -327,7 +331,7 @@ async function sync(force=false){
    if(activeEpoch!==epoch)return
    const elapsed=performance.now()-now
    rtt=rtt ? .8*rtt+.2*elapsed : elapsed
-   if(r.gone){leave(false);$('error').textContent=r.error;return}
+   if(r.gone){leave(false,r.kicked);$('error').textContent=r.error;return}
    if(r.state?.team&&r.state.team!==team){followTeam(r);return}
    if(r.state){rejected=0;if(!connected)toast('다시 연결됐어요');connected=true;accept(r,sent,requestId)}
  }catch{
@@ -373,7 +377,7 @@ function render(){
  $('clock').classList.toggle('lastSeconds',warning)
  html('crew',m.players.map(p=>'<div class="member" style="color:'+colors[p.id]+'"><i style="background:currentColor"></i>'+safe(p.name)+(p.id===m.host?' ♛':'')+(p.online?'':' · 접속 끊김')+'</div>').join(''))
  if(buildMode)html('mission',buildMode==='wall'?'방벽 · Q 종류 변경 · R 회전':'화살탑 · Q 종류 변경 · 점선은 사거리')
- else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'B로 내 특성을 찍고 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'주력 '+monsters[specialty(m.day)]+' · B 대장간')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
+ else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'B로 내 특성을 찍고 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':(m.day%10===0?'보스 드래곤':m.day%5===0?'보스 오크 왕':'주력 '+monsters[specialty(m.day)])+' · B 대장간')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
  $('phase').hidden=!host()||!(lobby||day)
  $('phase').classList.toggle('skip',day);html('phase',lobby?symbol('swords',26)+'첫날 시작':'밤 시작')
  if((lobby||me.revive||!day&&!night)&&buildMode)setMode('')
@@ -526,7 +530,7 @@ field.onpointerdown=e=>{
  }
  remembered=null
  let loc=coords(e.clientX,e.clientY),idx=near(m,me,loc,24)
- if(e.button===2||m.enemies.some(en=>Math.hypot((en.sx??en.x)-loc.x,(en.sy??en.y)-14-loc.y)<(en.type>=2?24:16))){
+ if(e.button===2||m.enemies.some(en=>Math.hypot((en.sx??en.x)-loc.x,(en.sy??en.y)-14-loc.y)<(en.type>=7?40:en.type>=2?24:16))){
    pointerAim={x:e.clientX,y:e.clientY};goal=null;facing();strike();return
  }
  pointerAim=null

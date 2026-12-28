@@ -1,10 +1,10 @@
 import {items} from './world.js'
 import {monsters,counters,fares,values,raidLimit,raidCap,eliteCap,raidIssue,unlockDay,playing,standings,marketCard,deal,duration} from './economy.js'
 
-export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back}){
+export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back,selected=0,onSelect=()=>{}}){
  const $=id=>document.getElementById(id)
  const solo=game.practice,over=!playing(game)
- let tab=over?'score':'trade',busy=false,snapshot,which=0,target=0,qty=1,unit=2,grade=0,count=1
+ let tab=over?'score':'trade',busy=false,reading=false,revision=0,snapshot,which=0,target=selected,qty=1,unit=2,grade=0,count=1
  const coin=n=>'<span class="cash">'+symbol('coin',21)+n+'</span>'
  const icon=i=>symbol(['wood','rock','gem'][i],25)
  const tabs=[['trade',solo?'상점 연습':'물자 거래'],['raid',solo?'습격 연습':'몬스터 파견'],['score','생존 순위']]
@@ -36,28 +36,35 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    return out
  }
  function raid(me){
-   const opponents=snapshot.teams.filter(t=>playing(t)&&t.id!==game.team)
-   if(!solo&&!opponents.some(g=>g.id===target))target=opponents[0]?.id||0
+   const opponents=snapshot.teams.filter(t=>t.id!==game.team)
    const dest=solo?me:opponents.find(t=>t.id===target)
    const out=solo?raidLimit:raidCap(me.day),incoming=solo?raidLimit:raidCap(dest?.day||1)
    const info=solo?'내 기지에 몬스터를 불러 방어를 연습하세요.':me.day===1||dest?.day===1?
      '첫날 보호 중 · 양쪽이 모두 2일차가 되면 슬라임부터 보낼 수 있어요.':
      '낮에 보내면 그날 밤, 밤에 보내면 바로 합류해요. 받는 한도는 모든 공격 조가 공유해요.'
-   return '<p>'+info+'</p>'+
-     (solo?'':opponents.length?'<label>상대 조<select id="opponent">'+opponents.map(g=>pick(g.id,g.id+'조 · '+g.day+'일차 · 기지 '+g.hp+'/'+g.max,g.id===target)).join('')+'</select></label>':'<p class="warn">상대할 다른 조가 아직 시작하지 않았어요.</p>')+
+   const targets=solo?'':'<div class="raidRoute"><strong>'+(dest?game.team+'조 → '+dest.id+'조':'파견할 상대 조 선택')+
+     '</strong><span>'+(playing(dest)?dest.day+'일차 · 기지 '+dest.hp+'/'+dest.max:dest?'다른 조를 골라 주세요.':'')+'</span></div>'+
+     '<div class="raidTargets" role="group" aria-label="파견 대상 선택">'+opponents.map(g=>{
+       const active=playing(g),chosen=g.id===target
+       const state=active?g.day+'일차':g.phase==='lobby'?'대기':g.phase==='won'?'우승':g.forfeit?'퇴장':'탈락'
+       return '<button type="button" data-target="'+g.id+'" aria-pressed="'+chosen+'" '+(active?'':'disabled')+'><b>'+(chosen?'✓ ':'')+g.id+'조</b><small>'+state+'</small></button>'
+     }).join('')+'</div>'
+   return targets+'<p>'+info+'</p>'+
      '<div class="grades">'+monsters.map((s,i)=>{
        const lock=!solo&&Math.min(me.day,dest?.day??me.day)<unlockDay[i]
        return '<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'" '+(lock?'disabled':'')+'>'+symbol('unit'+i,36)+'<span>'+s+'</span>'+(lock?'<small>'+unlockDay[i]+'일차</small>':coin(fares[i]))+'</button>'
      }).join('')+'</div>'+
      '<div class="raidHint">'+counters[grade]+'</div>'+
-     '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+out+(dest?' · 남은 수신 한도 '+Math.max(0,incoming-dest.received)+'마리':'')+'</p>'+
-     (!solo&&dest&&incoming>=4?'<p>상대 조가 더 받을 수 있는 오크·특수 적은 합계 '+Math.max(0,eliteCap(dest.day)-dest.eliteReceived)+'마리예요. 오크 왕은 하루 한 마리까지 가능해요.</p>':'')
+     '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" data-to="'+target+'" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+out+(dest?' · 남은 수신 한도 '+Math.max(0,incoming-dest.received)+'마리':'')+'</p>'+
+     (!solo&&dest&&incoming>=4?'<p>상대 조가 더 받을 수 있는 오크·특수 적은 합계 '+Math.max(0,eliteCap(dest.day)-dest.eliteReceived)+'마리예요. 오크 왕과 드래곤은 합쳐서 하루 한 마리까지 가능해요.</p>':'')
  }
  function score(){
    const rows=standings(snapshot.teams)
    const playingNow=rows.some(playing)
-   return '<p>'+(playingNow?'진행 중 · ':'최종 결과 · ')+'각 조가 시작한 순간부터 기지가 함락될 때까지의 시간으로 순위를 정합니다. 같은 초는 공동 순위입니다.</p>'+
-     rows.map(g=>'<div class="scoreRow '+(g.id===game.team?'myTeam':'')+'"><b>'+g.rank+'위</b><strong>'+g.id+'조</strong><span>'+g.day+'일차 '+(playing(g)?g.phase==='day'?'낮':'밤':'종료')+'</span><b>'+duration(g.time)+'</b></div>').join('')
+   const winner=rows.find(g=>g.phase==='won')
+   return (winner?'<div class="champion">'+symbol('crest',40)+'<strong>'+winner.id+'조 우승</strong></div>':
+     '<p>'+(playingNow?'마지막 한 조가 남으면 승리합니다.':'경기가 종료되었습니다.')+' 탈락한 조는 생존 시간으로 순위를 정해요.</p>')+
+     rows.map(g=>'<div class="scoreRow '+(g.id===game.team?'myTeam':'')+'"><b>'+g.rank+'위</b><strong>'+g.id+'조</strong><span>'+g.day+'일차 '+(playing(g)?g.phase==='day'?'낮':'밤':g.phase==='won'?'우승':g.forfeit?'퇴장':'탈락')+'</span><b>'+duration(g.time)+'</b></div>').join('')
  }
  function quote(){
    const tag=$('quote')
@@ -68,6 +75,7 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    tag.innerHTML=ok?'총 '+coin(amount):'수량 확인'
    const dest=snapshot.teams.find(g=>g.id===(solo?game.team:target))
    const issue=tab!=='raid'?'':solo?(snapshot.sent+count>raidLimit?'오늘의 소환 한도를 넘어요.':''):
+     dest&&!playing(dest)?'선택한 조의 경기가 끝났어요. 다른 조를 선택하세요.':
      raidIssue(snapshot.teams.find(g=>g.id===game.team),dest,grade,count)
    $('purchaseIssue').textContent=!ok?'수량 또는 가격을 확인하세요.':tab==='raid'?
      issue||(!dest?'':snapshot.gold<amount?'금화가 '+(amount-snapshot.gold)+'개 부족해요.':
@@ -78,20 +86,32 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
      b.disabled=busy||!ok||(kind==='raid'?(!dest||snapshot.gold<amount||!!issue):kind==='buy'?snapshot.gold<amount:snapshot.stock[which]<qty)
    })
  }
+ let lastContent=''
  function paint(){
    if(!current()||!snapshot)return
    const me=snapshot.teams.find(g=>g.id===game.team)
    if(!me)return
    $('wallet').innerHTML=coin(snapshot.gold)+snapshot.stock.map((v,i)=>'<span>'+icon(i)+v+'</span>').join('')
    root.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('chosen',b.dataset.tab===tab))
-   $('products').innerHTML=tab==='score'?score():tab==='trade'?trade(me):raid(me)
+   const products=$('products'),focus=document.activeElement
+   const content=tab==='score'?score():tab==='trade'?trade(me):raid(me)
+   if(content!==lastContent){
+     const key=products.contains(focus)&&['target','grade'].find(k=>focus.dataset[k]!=null)
+     const y=modal.scrollTop
+     products.innerHTML=content;lastContent=content
+     if($('quote'))products.insertAdjacentHTML('beforeend','<p class="purchaseIssue" id="purchaseIssue"></p>')
+     if(key)products.querySelector('[data-'+key+'="'+focus.dataset[key]+'"]')?.focus({preventScroll:true})
+     modal.scrollTop=y
+   }
    $('refreshMarket').hidden=!!solo
-   if($('quote'))$('products').insertAdjacentHTML('beforeend','<p class="purchaseIssue" id="purchaseIssue"></p>')
    quote()
  }
  async function update(order){
-   if(!current()||busy)return
-   busy=true;root.classList.add('waiting')
+   if(!current()||busy||(!order&&reading))return
+   // A background read must never block selection or overwrite a later order.
+   const ticket=++revision
+   reading=!order;busy=!!order
+   if(order){root.classList.add('waiting');quote()}
    try{
      let r
      if(solo){
@@ -99,15 +119,20 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
        r={teams:[marketCard(game)],gold:game.bank.gold,stock:game.stock,sent:game.bank.sent,error,message:order&&game.bank.notice}
        redraw()
      }else r=await request(order)
-     if(!current())return
+     if(!current()||ticket!==revision)return
      if(!r.teams&&!r.error)throw Error('missing market data')
      if(r.teams)snapshot=r
-     if(order&&!r.error){if(order.kind==='raid')count=1;else qty=1}
+     if(order&&!r.error){lastContent='';if(order.kind==='raid')count=1;else qty=1}
      $('arenaNote').textContent=r.error||r.message||''
      $('arenaNote').classList.toggle('bad',!!r.error)
      if(order)modal.scrollTop=0
-   }catch{if(current())$('arenaNote').textContent='연결 상태와 거래 내역을 확인하세요.'}
-   finally{busy=false;root.classList.remove('waiting');paint()}
+   }catch{if(current()&&ticket===revision)$('arenaNote').textContent='연결 상태와 거래 내역을 확인하세요.'}
+   finally{
+     if(ticket===revision){
+       busy=reading=false;root.classList.remove('waiting')
+       if(order||!root.contains(document.activeElement)||!document.activeElement.matches('input,select'))paint()
+     }
+   }
  }
  root.oninput=e=>{
    const value=Number(e.target.value)
@@ -116,21 +141,24 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
      case 'unit':unit=value;break
      case 'raidQty':count=value;break
      case 'itemPick':which=value;unit=values[which];if($('unit'))$('unit').value=unit;break
-     case 'opponent':target=value;paint();break
    }
    quote()
  }
  root.onclick=e=>{
    const b=e.target.closest('button')
-   if(!b)return
+   if(!b||b.disabled)return
    if(b.id==='backMarket'){if(over)back();else modal.close();return}
    if(busy)return
    if(b.id==='refreshMarket')return update()
    if(b.dataset.tab){tab=b.dataset.tab;modal.scrollTop=0;paint();return update()}
+   if(b.dataset.target!=null){
+     target=Number(b.dataset.target);onSelect(target);paint();return
+   }
    if(b.dataset.grade!=null){grade=Number(b.dataset.grade);paint();return}
    const kind=b.dataset.order
    if(!kind)return
-   const to=kind==='raid'?target:Number(b.dataset.to)
+   const to=Number(b.dataset.to)
+   if(kind==='raid'&&!solo&&(!to||to!==target||!snapshot.teams.some(t=>t.id===to&&playing(t))))return
    const listing=snapshot.teams.find(g=>g.id===(kind==='cancel'?game.team:to))?.offer
    update({kind,id:randomKey(),item:which,n:kind==='raid'?count:qty,unit,type:grade,to,offer:listing?.id})
  }

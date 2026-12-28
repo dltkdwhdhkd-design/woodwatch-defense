@@ -37,7 +37,7 @@ groups.forEach((group,i)=>group.forEach(([x,y])=>sites.push({kind:'node',x,y,ite
 export const edgeX=750,edgeY=552
 export const terrainWidth=1920,terrainHeight=1536
 export const entry=side=>side%2?edgeX+12:edgeY+16
-export const enemySpeed=(e,day)=>([34,44,25,22,26,32,57][e.type]+day*1.8)*(dist(e)>270?2.65:1.14)*slowFactor(e)
+export const enemySpeed=(e,day)=>([34,44,25,22,26,32,57,42,21][e.type]+day*1.8)*(dist(e)>270?2.65:1.14)*slowFactor(e)
 for(const x of [-1,1])for(const y of [-1,1]){
  const sector=(x+1)+(y+1)/2
  const nodes=[[68,362],[196,329],[338,365],[465,315],[617,393],[690,265],[531,182],
@@ -64,7 +64,7 @@ export const defenses={
 export const model=s=>defenses[s.kind][s.variant??0]
 export const durability=(s,lv)=>model(s).hp+model(s).gain*(lv-1)
 export const towerRange=s=>model(s).range+12*((s.lv||1)-1)
-export const slowFactor=e=>e.frost>0?(e.type===3?.78:.55):1
+export const slowFactor=e=>e.frost>0?(e.type===3||e.type===8?.78:.55):1
 export const title={wall:'방벽',tower:'화살탑'}
 export const SPEED=150
 export const siteAt=(m,i)=>sites[i]||m.pieces.find(s=>s.id===i)
