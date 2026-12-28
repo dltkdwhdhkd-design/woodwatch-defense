@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#172239">
+<title>모둠 디펜스 · 숲속 전초기지</title>
+<link rel="modulepreload" href="world.js">
+<link rel="modulepreload" href="network.js">
+<link rel="modulepreload" href="wire.js">
+<link rel="modulepreload" href="sim.js">
+<link rel="modulepreload" href="economy.js">
+<link rel="modulepreload" href="arena-ui.js">
+<link rel="modulepreload" href="classroom.js">
+<link rel="modulepreload" href="spectate.js">
+<link rel="modulepreload" href="art.js">
+<link rel="preload" href="Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" as="image" href="terrain.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home">
+<canvas id="field" aria-label="숲속 기지와 자원, 몬스터가 있는 탑뷰 전장"></canvas>
+<div class="shade"></div>
+<main id="menu" class="plate">
+ <div class="ornament"><i></i><span data-img="crest" data-s="75"></span><i></i></div>
+ <h1>모둠 <b>디펜스</b></h1>
+ <div class="subtitle">숲속 전초기지</div>
+ <div class="separator"></div>
+ <label for="name">닉네임</label>
+ <div class="entry"><span data-img="player" data-s="36"></span><input id="name" maxlength="8" autocomplete="off" placeholder="이름 입력" required><button id="dice" aria-label="무작위 이름" title="무작위 이름"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-width="3" d="M7 8h2m6 8h2m-6-4h2m2-4h2M7 16h2"/></svg></button></div>
+ <div id="codeBox" hidden><label for="code">방 코드</label><div class="entry"><input id="code" placeholder="6자리 코드" autocomplete="off" maxlength="6"><button id="cancelCode" aria-label="코드 지우기" data-icon="cross"></button></div></div>
+ <div class="error" id="error" role="status"></div>
+ <button class="gold wide" id="teach"><i data-icon="plus"></i>교사 수업방 만들기</button>
+ <button class="blue wide" id="join"><i class="group"></i>코드로 참가</button>
+ <button id="solo" class="plain wide"><i data-icon="play"></i>혼자 연습</button>
+ <div class="foot"><button id="create"><i data-icon="play"></i>일반 방 만들기</button><button id="how"><i data-icon="guide"></i>게임 방법</button></div>
+ <button id="resumeClass" hidden>내 수업방 관리로 돌아가기</button>
+</main>
+<section id="classroom" hidden aria-label="수업방"></section>
+<div class="corner">
+ <button class="tile" id="room" hidden title="방 정보와 초대 링크"></button>
+ <button class="tile" id="help" aria-label="게임 방법" data-icon="guide" hidden></button>
+ <button class="tile" id="sound" aria-label="효과음"></button>
+ <button class="tile" id="expand" aria-label="전체 화면"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</div>
+<div id="hud" hidden>
+ <div id="stock" class="tile"></div>
+ <button id="market" class="tile" hidden></button>
+ <div id="clock" class="tile"></div>
+ <div id="crew"></div><div id="tags"></div>
+ <div id="mission"></div>
+ <button id="phase" class="gold"></button>
+ <div id="interact"></div>
+ <div id="bag" class="tile"></div>
+ <div id="arms" class="tile"></div>
+ <div id="construction" class="tile" hidden>
+   <span id="buildCost"></span>
+   <button id="rotate" title="방벽 회전 (R)">회전 R</button>
+   <button id="install" class="gold">설치</button>
+   <button id="cancelBuild" title="취소 (Esc)">취소</button>
+ </div>
+ <button id="strike" class="tile" aria-label="공격"></button>
+ <div id="stick"><i></i></div>
+ <div id="keys" class="tile">WASD 이동 · E 작업 · 우클릭 공격</div>
+ <button id="homeBase" class="tile" hidden>기지 복귀</button>
+</div>
+<output id="toast" aria-live="polite"></output>
+<dialog id="modal"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

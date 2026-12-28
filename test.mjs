@@ -1,0 +1,507 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {database} from './local-db.js'
+import {request} from './api.js'
+import {command,advance,empty,hero} from './public/sim.js'
+import {sites,placement,buildError,SPEED,walk} from './public/world.js'
+const token=i=>String(i).repeat(32)
+test('four sessions, distinct motion, isolation, roles, reconnect and host transfer',async()=>{
+ let db=database(),now=20000
+ let {code}=await request(db,{op:'create',name:'여우',token:token(1)},now)
+ let doReq=(i,op,more={})=>request(db,{code,op,token:token(i),...more},now)
+ const party=await Promise.all([2,3,4].map(i=>doReq(i,'join')))
+ assert.equal(new Set(party.map(x=>x.you)).size,3)
+ assert.ok((await doReq(5,'join')).error)
+ assert.ok((await doReq(5,'sync')).gone)
+ let b=await doReq(2,'sync',{actions:[{cmd:'start',seq:1}],input:{x:1}})
+ assert.equal(b.state.phase,'lobby')
+ assert(!JSON.stringify(b).includes(token(1)))
+ now+=300
+ let a=await doReq(1,'sync',{actions:[{cmd:'start',seq:1}]})
+ assert.equal(a.state.players.length,4)
+ assert.equal(a.state.phase,'day')
+ assert(a.state.players[1].x>50)
+ assert.equal((await doReq(2,'join')).you,1)
+ await doReq(1,'leave')
+ assert.equal((await doReq(2,'sync')).state.host,1)
+})
+test('simultaneous collection of one pile and simultaneous spending cannot duplicate resources',async()=>{
+ let db=database(),now=2000
+ const a=await request(db,{op:'create',name:'A',token:token(1)},now)
+ const play=(i,op,actions=[],input={})=>request(db,{code:a.code,token:token(i),op,input,actions},now)
+ await play(2,'join')
+ await play(1,'sync',[{cmd:'start',seq:1}])
+ const moveTo=async (pt)=>{
+  for(let i=0;i<60;i++){
+    const s=(await play(1,'sync')).state
+    let arrived=true
+    for(let j=0;j<2;j++){
+      const p=s.players[j],d=Math.hypot(p.x-pt.x,p.y-pt.y)
+      if(d>4)arrived=false
+      await play(j+1,'sync',[],{x:(pt.x-p.x)/Math.max(SPEED*.1,d),y:(pt.y-p.y)/Math.max(SPEED*.1,d)})
+    }
+    if(arrived)return
+    now+=100
+  }
+  assert.fail('failed to reach target')
+ }
+ const both=(a)=>Promise.all([1,2].map(i=>play(i,'sync',[a])))
+ await moveTo(sites[1]);await both({seq:2,cmd:'take',site:1})
+ let state=(await play(2,'sync')).state
+ assert.equal(state.players.reduce((s,p)=>s+p.bag[0],0),7)
+ await moveTo(sites[0]);await both({seq:3,cmd:'store',site:0})
+ assert.deepEqual((await play(2,'sync')).state.stock,[47,20,3])
+ await both({seq:4,cmd:'place',kind:'tower',side:0,x:81,y:62})
+ state=(await play(2,'sync')).state
+ assert.deepEqual(state.stock,[39,16,2])
+ assert.equal(state.pieces.length,1)
+ await both({seq:5,cmd:'place',kind:'wall',side:1,x:-77,y:-83})
+ state=(await play(2,'sync')).state
+ assert.deepEqual(state.stock,[36,15,2])
+ assert.equal(state.pieces.length,2)
+ await moveTo(state.pieces[1]);await both({seq:6,cmd:'improve',site:1001})
+ state=(await play(2,'sync')).state
+ assert.equal(state.pieces[1].lv,3)
+ assert.deepEqual(state.stock,[27,3,1])
+ await both({seq:7,cmd:'remove',site:1001})
+ state=(await play(2,'sync')).state
+ assert.equal(state.pieces.length,1)
+ assert.deepEqual(state.stock,[39,16,2])
+})
+test('a prepared team can survive all five nights, then restart',()=>{
+ let m=empty()
+ for(let i=0;i<4;i++)m.players.push(hero(i,'A'+i,token(i),100))
+ command(m,m.players[0],{cmd:'start',seq:1})
+ for(let p of m.players){
+   p.weapon=1
+   if(p.id===0)command(m,p,{cmd:'improve',site:0,seq:2})
+   if(p.id===1)command(m,p,{cmd:'place',kind:'tower',x:[-60,60,5][p.id],y:[45,45,-64][p.id],seq:2})
+ }
+ assert.equal(m.pieces.length,1);assert.equal(m.build[0].lv,2)
+ advance(m,42.2);assert.equal(m.phase,'night')
+ for(let i=1;i<=5;i++){
+   if(i>1)command(m,m.players[0],{cmd:'dusk',seq:m.players[0].ack+1})
+   assert.equal(m.phase,'night')
+   for(let j=0;j<900&&m.phase==='night';j++){
+     for(const p of m.players){
+       // Drive the four players through the same discrete commands as real clients.
+       const enemy=m.enemies[p.id%m.enemies.length]
+       if(!enemy||p.cool>1e-6||p.revive)continue
+       const aimX=enemy.x-p.x,aimY=enemy.y-p.y
+       if(Math.hypot(aimX,aimY)<205)command(m,p,{cmd:'attack',seq:p.ack+1,aimX,aimY})
+     }
+     advance(m,.1)
+   }
+ }
+ assert.equal(m.phase,'won')
+ command(m,m.players[0],{cmd:'again',seq:m.players[0].ack+1})
+ assert.equal(m.phase,'lobby')
+ assert.equal(m.players.length,4)
+})
+test('undefended walls break and the base can fall',()=>{
+ let m=empty(),p=hero(0,'A',token(0),100);m.players.push(p)
+ command(m,p,{cmd:'start',seq:1});advance(m,160)
+ assert.equal(m.phase,'lost');assert.equal(m.build[0].hp,0)
+})
+test('long round trips stop at a clicked resource and preserve automatic pickup range',async()=>{
+ const db=database(),start=10000
+ const key=token(1)
+ let {code}=await request(db,{op:'create',token:key},start)
+ const sync=(input,actions,delay)=>request(db,{op:'sync',token:key,code,input,actions},start+delay)
+ let input={goal:{...sites[1],site:1}}
+ await sync(input,[{cmd:'start',seq:1}],0)
+ await sync(input,[],850)
+ let state=(await sync(input,[],1900)).state
+ let p=state.players[0]
+ assert.ok(Math.hypot(p.x-sites[1].x,p.y-sites[1].y)<15)
+ state=(await sync({},[{cmd:'take',seq:2,site:1}],3000)).state
+ assert.equal(state.players[0].bag[0],7)
+})
+test('free placement, rotation, collision, validation and replay resistance',()=>{
+ const m=empty(),p=hero(0,'A',token(1),1000)
+ m.players.push(p)
+ const place={seq:2,cmd:'place',kind:'wall',side:0,x:19,y:-83}
+ command(m,p,place)
+ assert.equal(m.pieces.length,0)
+ m.phase='day';place.seq++
+ command(m,p,place);command(m,p,place)
+ assert.equal(m.pieces.length,1)
+ const next=placement(m,'wall',0,81,-80)
+ assert.deepEqual([next.x,next.y],[79,-83])
+ assert.equal(buildError(m,next),'')
+ const corner=placement(m,'wall',1,44,-49)
+ assert.equal(buildError(m,corner),'')
+ for(const [x,y,side] of [[19,-82,0],[35,-75,1],[0,0,0],[380,33,0],[38,10.5,0],[-147,-10,0],[null,10,0],[190,53,4]]){
+   command(m,p,{...place,seq:p.ack+1,x,y,side})
+ }
+ assert.equal(m.pieces.length,1)
+ assert.deepEqual(m.stock,[37,19,3])
+ command(m,p,{...place,...corner,seq:++place.seq+100})
+ assert.equal(m.pieces.length,2)
+ assert.equal(m.pieces[1].side,1)
+ m.phase='night'
+ Object.assign(p,{x:19,y:-83})
+ command(m,p,{seq:200,cmd:'remove',site:1000})
+ assert.equal(m.pieces.length,2)
+})
+test('walls intercept on the actual path and towers fire within range',()=>{
+ for(const side of [0,1]){
+   let m=empty(),p=hero(0,'A',token(1),100)
+   m.players.push(p);p.x=-280;p.y=50;m.phase='day'
+   command(m,p,{seq:1,cmd:'place',kind:'wall',side,x:side?100:0,y:side?15:-82})
+   m.phase='night';m.total=m.count=1
+   const e={x:side?160:0,y:side?15:-142,type:1,hp:50,cd:0}
+   m.enemies.push(e)
+   advance(m,2)
+   assert(m.pieces[0].hp<150)
+   assert.equal(m.build[0].hp,600)
+   assert.ok(side?e.x>100:e.y< -82)
+   advance(m,19)
+   assert.equal(m.pieces.length,0)
+   assert.ok(m.build[0].hp<600)
+ }
+ let m=empty(),p=hero(0,'A',token(1),100);m.players.push(p)
+ m.phase='day'
+ command(m,p,{seq:1,cmd:'place',kind:'tower',x:47,y:-62})
+ m.phase='night';m.total=m.count=1
+ m.enemies.push({x:62,y:-130,type:0,hp:28,cd:0})
+ advance(m,1)
+ assert.equal(m.kills,1);assert.equal(m.phase,'day');assert.equal(m.day,2)
+})
+test('classroom roles, capacity under contention, shared start, independent bases and shutdown',async()=>{
+ const db=database()
+ let now=120000
+ const teacher=token(9)
+ const setup=count=>request(db,{op:'teach',count,token:teacher},now)
+ assert((await setup(13)).error)
+ const {code,classroom}=await setup(3)
+ const req=(i,op,team=0,extra={})=>request(db,{code,team,op,token:token(i),name:'학생'+i,...extra},now)
+ const manage=(cmd,team=0)=>req(9,'manage',team,{cmd})
+ assert.equal(classroom.length,3)
+ assert.ok((await manage('start')).error)
+ for(let op of ['manage','board'])assert((await req(1,op,0,{cmd:'close'})).error)
+ const joins=await Promise.all([1,2,3,4,5].map(i=>req(i,'join',1)))
+ assert.equal(joins.filter(x=>x.state).length,4)
+ assert.equal(joins.filter(x=>x.error).length,1)
+ assert.equal((await req(6,'join',2)).state.host,null)
+ const a=joins.findIndex(x=>x.state)+1
+ const list=await req(7,'join')
+ assert.deepEqual(list.classroom.map(t=>t.count),[4,1,0])
+ assert(!JSON.stringify(list).includes('학생'))
+ const board=await req(9,'board')
+ assert.equal(board.classroom[0].names.length,4)
+ assert(!JSON.stringify(board).includes(teacher))
+ const act=(i,cmd,seq,extra={})=>req(i,'sync',1,{actions:[{cmd,seq,...extra}]})
+ assert.equal((await act(a,'start',1)).state.phase,'lobby')
+ assert.deepEqual((await manage('start')).classroom.map(g=>g.phase),['day','day','lobby'])
+ now+=200
+ assert.equal((await act(a,'dusk',2)).state.phase,'day')
+ assert.equal((await act(a,'place',3,{kind:'wall',side:0,x:87,y:92})).state.pieces.length,1)
+ assert.equal((await req(6,'sync',2)).state.pieces.length,0)
+ assert.equal((await req(a,'join',1)).state.players.length,4)
+ assert((await manage('reset',1)).error)
+ await req(7,'join',3)
+ assert.equal((await manage('start',3)).classroom[2].phase,'day')
+ assert.ok((await manage('close')).closed)
+ assert.ok((await req(6,'sync',2)).gone)
+ assert.ok((await req(7,'groups')).gone)
+})
+test('12 teams of four can fill and launch independently',async()=>{
+ const db=database(),now=90000
+ const teacher=token(9)
+ const {code}=await request(db,{op:'teach',count:12,token:teacher},now)
+ let joins=await Promise.all(Array.from({length:48},(_,i)=>request(db,{op:'join',code,token:i.toString(16).padStart(32,'0'),team:1+Math.floor(i/4)},now)))
+ assert(joins.every(r=>r.state))
+ const res=await request(db,{op:'manage',team:0,cmd:'start',token:teacher,code},now+500)
+ assert.equal(res.classroom.length,12)
+ assert(res.classroom.every(t=>t.count===4&&t.phase==='day'))
+})
+test('predicted motion agrees with server, old packets cannot roll back or teleport',async()=>{
+ const db=database(),token='a'.repeat(32),now=10000
+ const {code,state}=await request(db,{op:'create',token},now)
+ const sync=(packet,track,dt)=>request(db,{op:'sync',token,code,packet,input:{track:{x:track.x,y:track.y,life:0}}},now+dt)
+ let p=state.players[0],start=p.x
+ for(let i=0;i<15;i++)walk(p,1,0,1/60)
+ assert.equal(p.x-start,37.5)
+ const one=await sync(2,p,250)
+ assert.equal(one.state.players[0].x,p.x)
+ assert.equal((await sync(1,{x:0,y:0},260)).state.players[0].x,p.x)
+ assert((await sync(3,{x:350,y:125},280)).state.players[0].x<p.x+20)
+})
+test('concurrent active input is retained per seat, processed once, and never leaked',async()=>{
+ const db=database()
+ let now=10000
+ const {code}=await request(db,{op:'create',token:token(1)},now)
+ const play=(i,op,extra={})=>request(db,{op,code,token:token(i),...extra},now)
+ for(const i of [2,3,4])await play(i,'join')
+ await play(1,'sync',{actions:[{cmd:'start',seq:1}]})
+ now+=300
+ const send=(i,packet,x,actions=[])=>play(i,'sync',{packet,input:{x,attack:true},actions})
+ const snapshots=await Promise.all([1,2,3,4].map(i=>send(i,1,1,[{cmd:'place',kind:'wall',side:0,seq:2,x:-70+70*(i-1),y:81}])))
+ for(const s of snapshots){
+   assert(s.state&&!s.busy)
+   assert(!s.state.inbox)
+   for(let i=1;i<=4;i++)assert(!JSON.stringify(s).includes(token(i)))
+ }
+ now+=250
+ let s=await send(1,2,1)
+ assert.equal(s.state.pieces.length,4)
+ assert.deepEqual(s.state.stock,[28,16,3])
+ assert(s.state.players.every(p=>p.ack===2))
+ now+=300
+ let another=await send(2,3,0)
+ assert.equal(another.state.pieces.length,4)
+ assert.equal(another.received,3)
+ assert(!another.state.inbox)
+})
+
+import {newPractice} from './public/sim.js'
+import {deal,standings,duration} from './public/economy.js'
+async function setupClass(students){
+ const db=database(),now=90000,auth=i=>(i+50).toString(16).padStart(32,'a')
+ const {code}=await request(db,{op:'teach',token:auth(0),count:students.length},now)
+ const call=(i,op,team=0,body={},dt=0)=>request(db,{op,code,token:auth(i),team,name:'대원'+i,...body},now+dt)
+ const admin=(cmd,team=0,body={})=>call(0,'manage',team,{cmd,...body})
+ let j=0
+ for(const [team,n] of students.entries())for(let k=0;k<n;k++)assert((await call(++j,'join',team+1)).state)
+ const trade=(i,team,kind,opts={})=>call(i,'arena',team,{order:{kind,id:crypto.randomUUID().replaceAll('-',''),...opts}})
+ return {call,admin,trade,auth}
+}
+test('teacher shuffles evenly without losing students, old sessions follow including reload',async()=>{
+ const {call,admin,auth}=await setupClass([4,4,0])
+ assert((await call(1,'manage',0,{cmd:'shuffle'})).error)
+ const mixed=(await admin('shuffle')).classroom
+ assert.deepEqual(mixed.map(g=>g.count),[3,3,2])
+ assert.equal(new Set(mixed.flatMap(g=>g.names)).size,8)
+ assert(!JSON.stringify(mixed).includes(auth(1)))
+ for(let i=1;i<=8;i++){
+   const old=i<5?1:2,g=mixed.find(g=>g.names.includes('대원'+i))
+   const fresh=await call(i,'sync',old)
+   assert.equal(fresh.state.team,g.id)
+   assert.equal(fresh.state.players.find(p=>p.id===fresh.you).name,'대원'+i)
+   assert(!JSON.stringify(fresh).includes(auth(i)))
+   assert.equal((await call(i,'join',old)).state.team,g.id)
+ }
+ assert.equal((await call(0,'board')).classroom.reduce((s,g)=>s+g.count,0),8)
+})
+test('manual moves, swaps at capacity and live transfers keep the base fixed',async()=>{
+ const {call,admin}=await setupClass([2,4,0])
+ const before=(await call(0,'board')).classroom
+ const student=before[0].members[0].id,swap=before[1].members[0].id
+ assert((await admin('move',1,{student,to:2})).error)
+ let next=await admin('move',1,{student,to:2,swap})
+ assert(next.classroom[1].names.includes('대원1'))
+ assert.equal((await call(3,'sync',2)).state.team,1)
+ assert((await admin('move',1,{student,to:3})).error)
+ assert.equal((await admin('move',2,{student,to:3})).classroom[2].count,1)
+ await admin('start')
+ let p=await call(1,'sync',3,{actions:[{cmd:'place',kind:'wall',side:1,x:90,y:22,seq:1}]})
+ assert.equal(p.state.pieces.length,1)
+ assert(!(await admin('move',3,{student,to:1})).error)
+ const moved=await call(1,'sync',3)
+ assert.equal(moved.state.team,1)
+ assert.equal(moved.state.pieces.length,0)
+ assert.equal(moved.state.players.find(q=>q.id===moved.you).builds,1)
+ assert((await call(1,'leave',3)).left)
+})
+test('up to 48 participants can be redistributed during an ongoing game',async()=>{
+ const {admin}=await setupClass(Array(12).fill(4))
+ await admin('start')
+ const r=await admin('shuffle',0,{scope:'active'})
+ assert.equal(r.classroom.length,12)
+ assert(r.classroom.every(g=>g.count===4&&g.phase==='day'))
+ assert.equal(new Set(r.classroom.flatMap(g=>g.names)).size,48)
+})
+test('two bidders cannot buy the same bundle, cancel returns reserved goods',async()=>{
+ const {trade,admin,call}=await setupClass([1,1,1])
+ assert((await trade(1,1,'list',{item:0,n:3,unit:4})).error)
+ await admin('start')
+ assert((await trade(2,1,'raid',{to:2,n:1,type:0})).error)
+ const sale=await trade(1,1,'list',{item:0,n:3,unit:4})
+ assert.equal(sale.stock[0],37)
+ const offer=sale.teams[0].offer.id
+ const results=await Promise.all([2,3].map(i=>trade(i,i,'buy',{to:1,offer})))
+ assert.equal(results.filter(r=>r.message).length,1)
+ const current=await Promise.all([1,2,3].map(i=>call(i,'arena',i)))
+ assert.equal(current[0].gold,42)
+ assert.equal(current.reduce((s,a)=>s+a.gold,0),90)
+ assert.equal(current.reduce((s,a)=>s+a.stock[0],0),120)
+ const s=await trade(1,1,'list',{item:2,n:2,unit:19})
+ assert((await trade(2,2,'buy',{to:1,offer:s.teams[0].offer.id})).error)
+ assert.equal((await trade(1,1,'cancel',{offer:s.teams[0].offer.id})).stock[2],3)
+})
+test('raids spend exactly once, reject invalid orders and spawn only against the target',async()=>{
+ const {call,admin,trade}=await setupClass([1,1])
+ await admin('start')
+ for(const input of [{type:0,n:-1},{type:2,n:3},{type:0,n:6},{type:0,n:2.5},{type:8,n:1},{type:0,n:2,to:1}]){
+   assert((await trade(1,1,'raid',{to:2,...input})).error)
+ }
+ const send={id:'a'.repeat(32),type:1,n:3,to:2}
+ const r=await trade(1,1,'raid',send)
+ assert.equal(r.gold,0)
+ assert((await trade(1,1,'raid',send)).error)
+ let m=(await call(2,'sync',2)).state
+ assert.equal(m.bank.queue.length,3)
+ assert.equal(m.bank.gold,30)
+ assert.equal((await call(1,'sync',1)).state.bank.queue.length,0)
+ m.players[0].input={};m.left=.05;advance(m,2)
+ assert.equal(m.enemies.filter(e=>e.raid===1&&e.type===1).length,3)
+})
+test('solo day automatically ends, merchant and summons work, and survival continues after wave five',()=>{
+ const m=newPractice('연습'),p=m.players[0]
+ advance(m,41)
+ assert.equal(m.phase,'day')
+ assert.equal(deal(m,null,{kind:'sell',item:0,n:5,id:token(1)}),'')
+ assert.equal(m.bank.gold,40)
+ assert.equal(deal(m,null,{kind:'buy',item:2,n:1,id:token(2)}),'')
+ assert.equal(m.stock[2],4)
+ assert.equal(deal(m,null,{kind:'raid',type:2,n:1,id:token(3)}),'')
+ advance(m,1);assert.equal(m.phase,'night');advance(m,.2)
+ assert.equal(m.enemies[0].type,2)
+ m.day=5;m.count=m.total;m.enemies=[]
+ advance(m,.1)
+ assert.equal(m.day,6);assert.equal(m.phase,'day')
+ assert(m.left<=36&&m.left>35.9)
+ advance(m,35);assert.equal(m.phase,'day')
+ advance(m,2)
+ assert.equal(m.phase,'night');assert(m.enemies.length)
+ assert.equal(duration(72.99),'1:12')
+ assert.deepEqual(standings([{time:19},{time:55},{time:55.2},{phase:'lobby',time:0}]).map(g=>g.rank),[1,1,3])
+})
+
+test('teacher watch is read only at full capacity and never shares credentials',async()=>{
+ const {call,admin,auth}=await setupClass([4,1,0])
+ for(const [i,id] of [[1,1],[5,1],[5,2],[9,1],[0,0],[0,4],[0,1.5]]){
+   const r=await call(i,'watch',id)
+   assert(r.error);assert(!r.state)
+ }
+ assert.equal((await call(0,'watch',3)).state.players.length,0)
+ await admin('start')
+ const actions=[
+   {seq:1,cmd:'place',x:61,y:55,kind:'tower'},
+   {seq:2,cmd:'place',x:-61,y:55,kind:'wall',side:0},
+   {seq:3,cmd:'weapon',weapon:2},
+   {seq:4,cmd:'attack',aimX:-3,aimY:4}
+ ]
+ await call(1,'sync',1,{actions},200)
+ const a=await call(0,'watch',1)
+ const b=await call(0,'watch',1,{actions,input:{x:1}},3000)
+ assert.deepEqual(a,b)
+ assert.equal(a.state.phase,'day');assert.equal(a.state.players.length,4)
+ assert.equal(a.state.players[0].strike.dx,-.6)
+ assert.equal(a.state.players[0].strike.dy,.8)
+ assert.equal(a.state.players[0].weapon,2)
+ assert.deepEqual(a.state.stock,[29,15,2])
+ assert.deepEqual(a.state.pieces.map(s=>s.kind),['tower','wall'])
+ assert.equal((await call(0,'watch',2)).state.pieces.length,0)
+ for(let i=0;i<=5;i++)assert(!JSON.stringify(a).includes(auth(i)))
+ for(const p of a.state.players)for(const field of ['sid','token','seen','input','packet','credit','ack','bag'])assert(!(field in p))
+ assert((await call(6,'join',1)).error)
+ for(let i=1;i<=43;i++)for(let j=1;j<=4;j++)await call(j,'sync',1,{},i*1000)
+ const night=await call(0,'watch',1,{},43100)
+ assert.equal(night.state.phase,'night');assert(night.state.enemies.length)
+ assert.equal(night.state.players.length,4);assert(night.version>a.version)
+ await admin('close')
+ assert((await call(0,'watch',1)).error)
+})
+
+function combat(weapon,points){
+ const m=newPractice('전사'),p=m.players[0]
+ Object.assign(p,{weapon,x:0,y:0})
+ // Fixed dummies during daytime isolate damage and movement of each projectile.
+ m.enemies=points.map(([x,y],id)=>({id,x,y,type:1,hp:150,max:150}))
+ const fire=(x,y)=>command(m,p,{seq:p.ack+1,cmd:'attack',aimX:x,aimY:y})
+ return {m,p,fire,hp:()=>m.enemies.map(e=>e.hp)}
+}
+test('sword swings on a press only, locks the original arc and hits multiple enemies',()=>{
+ const {m,p,fire,hp}=combat(0,[[40,0],[30,32],[0,15],[-5,0],[53,0]])
+ p.input={attack:true}
+ advance(m,1)
+ assert.deepEqual(hp(),[150,150,150,150,150])
+ fire(12,0);advance(m,.04);assert.equal(hp()[0],150)
+ p.aimX=-1;fire(-1,0)
+ advance(m,.09);assert.deepEqual(hp(),[98,98,150,150,150])
+ advance(m,2);assert.deepEqual(hp(),[98,98,150,150,150])
+ fire(-1,0);advance(m,.2);assert.deepEqual(hp(),[98,98,150,98,150])
+})
+test('arrows fly in a straight line, can miss, and stop at the first contact',()=>{
+ const {m,p,fire,hp}=combat(1,[[137,0],[110,0],[14,23],[-10,0]])
+ fire(1,0);advance(m,.22)
+ assert.deepEqual(hp(),[150,150,150,150])
+ advance(m,.1);assert.deepEqual(hp(),[150,109,150,150])
+ assert.equal(p.strike.distance,98)
+ advance(m,.2);fire(0,-2);advance(m,.6)
+ assert.equal(p.strike.distance,220)
+ assert.deepEqual(hp(),[150,109,150,150])
+ advance(m,.1);fire(1,0);m.enemies[0].y=40;m.enemies[1].y=-40;advance(m,.6)
+ assert.deepEqual(hp(),[150,109,150,150])
+})
+test('staff charges, then explodes at impact or at the end of the aimed ray',()=>{
+ const {m,fire,hp}=combat(2,[[0,98],[24,96],[35,125],[0,-18],[23,-155]])
+ fire(0,1);advance(m,.35);assert.deepEqual(hp(),[150,150,150,150,150])
+ advance(m,.45);assert.deepEqual(hp(),[94,94,150,150,150])
+ m.enemies[3].x=20
+ fire(0,-1);advance(m,.65);assert.deepEqual(hp(),[94,94,150,150,94])
+})
+
+import {handle} from './api.js'
+import {packReply,unpackReply} from './public/wire.js'
+test('GitHub Pages and the original address share a game. CORS is restricted and wire decoding is independent',async()=>{
+ const db=database(),origin='https://dltkdwhdhkd-design.github.io'
+ const send=(body,site=origin,method='POST')=>handle(new Request('https://game.example/api',{
+   method,headers:{origin:site,'content-type':site?'text/plain;charset=UTF-8':'application/json'},
+   body:method==='POST'?JSON.stringify(body):null}),db)
+ assert.equal((await send({},'https://another.example')).status,405)
+ assert.equal((await send({},origin,'OPTIONS')).status,204)
+ let resp=await send({op:'create',token:token(1),wire:2})
+ assert.equal(resp.headers.get('access-control-allow-origin'),origin)
+ const {code,state:m}=unpackReply(await resp.json())
+ assert.equal(m.players[0].hp,100)
+ const join=await (await send({op:'join',code,token:token(2)},'')).json()
+ assert.equal(join.state.players.length,2)
+ const first=await (await send({op:'sync',code,token:token(1),wire:2,actions:[
+   {seq:1,cmd:'start'},{seq:2,cmd:'place',kind:'tower',x:80,y:-50},
+   {seq:3,cmd:'attack',aimX:0,aimY:-1},{seq:4,cmd:'ping',x:92,y:12}
+ ]})).json()
+ assert.equal(first.wire,2)
+ const state=unpackReply(first).state
+ assert.equal(state.players.length,2)
+ assert.equal(state.players[0].strike.dy,-1)
+ assert.equal(state.players[0].ack,4)
+ assert(!state.players[1].bag)
+ assert.equal(state.pieces[0].kind,'tower')
+ assert.equal(state.pings[0].x,92)
+ const room=(await (await send({op:'sync',code,token:token(2)},'')).json()).state
+ assert.equal(room.pings[0].x,92);assert.equal(room.stock[0],32)
+ assert(!JSON.stringify(first).includes(token(1)))
+})
+test('team signals use server time, expire, and stay isolated across classes and teacher views',async()=>{
+ const {call,admin}=await setupClass([2,1])
+ await admin('start')
+ const ping=(seq,x)=>({seq,cmd:'ping',x,y:99})
+ await call(1,'sync',1,{actions:[ping(1,-999),ping(2,55),ping(3,'a')]},200)
+ const read=async(i,op,t,now)=>(await call(i,op,t,{},now)).state
+ assert.equal((await read(0,'watch',1,300)).pings[0].x,-375)
+ assert.equal((await read(2,'sync',1,300)).pings.length,1)
+ assert.equal((await read(3,'sync',2,300)).pings.length,0)
+ assert.equal((await read(2,'sync',1,6600)).pings.length,0)
+})
+test('compact night frames retain projectiles, harvest timers and raid icons with no command log',()=>{
+ const m=newPractice('샘'),p=m.players[0]
+ command(m,p,{seq:2,cmd:'dusk'});advance(m,7)
+ m.build[7].ready=m.clock+8
+ m.enemies[0].raid=3
+ p.weapon=1;command(m,p,{seq:3,cmd:'attack',aimX:.8,aimY:-.6});advance(m,.16)
+ m.bank.orders.push(token(3))
+ const frame={you:0,version:12,state:m}
+ const msg=JSON.stringify(packReply(frame))
+ assert(!msg.includes(token(3)))
+ assert(msg.length<JSON.stringify(frame).length*.55)
+ const n=unpackReply(JSON.parse(msg)).state
+ assert.equal(n.enemies.length,m.enemies.length)
+ assert.equal(n.enemies[0].raid,3)
+ assert.equal(n.players[0].strike.w,1)
+ assert.equal(n.players[0].strike.dx,.8)
+ assert.equal(n.build.length,m.build.length)
+ assert(n.build[7].ready>n.clock);assert.equal(n.build[8].ready,0)
+})
