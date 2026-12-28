@@ -4,13 +4,13 @@ import {monsters,counters,fares,values,raidLimit,raidCap,eliteCap,raidIssue,unlo
 export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back,selected=0,onSelect=()=>{}}){
  const $=id=>document.getElementById(id)
  const solo=game.practice,over=!playing(game)
- let tab=over?'score':'trade',busy=false,reading=false,revision=0,snapshot,which=0,target=selected,qty=1,unit=2,grade=0,count=1
+ let tab=over?'score':game.offers?'direct':'trade',partner=0,side='buy',busy=false,reading=false,revision=0,snapshot,which=0,target=selected,qty=1,unit=2,grade=0,count=1
  const coin=n=>'<span class="cash">'+symbol('coin',21)+n+'</span>'
  const icon=i=>symbol(['wood','rock','gem'][i],25)
- const tabs=[['trade',solo?'상점 연습':'물자 거래'],['raid',solo?'습격 연습':'몬스터 파견'],['score','생존 순위']]
+ const tabs=[['trade',solo?'상점 연습':'물자 거래'],['direct','거래 요청'],['raid',solo?'습격 연습':'몬스터 파견'],['score','생존 순위']]
  panel(solo?'혼자 연습 · 상점':over?'생존 순위':game.team+'조 · 교역소',
    '<section id="arena"><div class="row" id="wallet"></div>'+
-   (over?'':'<nav>'+tabs.filter(([k])=>!solo||k!=='score').map(([k,v])=>'<button data-tab="'+k+'">'+v+'</button>').join('')+'</nav>')+
+   (over?'':'<nav>'+tabs.filter(([k])=>!solo||!['score','direct'].includes(k)).map(([k,v])=>'<button data-tab="'+k+'">'+v+'</button>').join('')+'</nav>')+
    '<div id="arenaNote" role="status">불러오는 중…</div><div id="products"></div>'+
    '<div class="row arenaBottom"><button id="refreshMarket" class="mini">새로고침</button><button id="backMarket" class="plain">'+(over?'결과로 돌아가기':'게임으로')+'</button></div></section>',over)
  const root=$('arena')
@@ -35,20 +35,40 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    }).join('')||'<p>아직 판매 중인 물자가 없어요.</p>')
    return out
  }
- function raid(me){
+ function pickTeam(target,action){
    const opponents=snapshot.teams.filter(t=>t.id!==game.team)
-   const dest=solo?me:opponents.find(t=>t.id===target)
-   const out=solo?raidLimit:raidCap(me.day),incoming=solo?raidLimit:raidCap(dest?.day||1)
-   const info=solo?'내 기지에 몬스터를 불러 방어를 연습하세요.':me.day===1||dest?.day===1?
-     '첫날 보호 중 · 양쪽이 모두 2일차가 되면 슬라임부터 보낼 수 있어요.':
-     '낮에 보내면 그날 밤, 밤에 보내면 바로 합류해요. 받는 한도는 모든 공격 조가 공유해요.'
-   const targets=solo?'':'<div class="raidRoute"><strong>'+(dest?game.team+'조 → '+dest.id+'조':'파견할 상대 조 선택')+
+   const dest=opponents.find(g=>g.id===target)
+   return '<div class="raidRoute"><strong>'+(dest?game.team+'조 → '+dest.id+'조':action+'할 상대 조 선택')+
      '</strong><span>'+(playing(dest)?dest.day+'일차 · 기지 '+dest.hp+'/'+dest.max:dest?'다른 조를 골라 주세요.':'')+'</span></div>'+
-     '<div class="raidTargets" role="group" aria-label="파견 대상 선택">'+opponents.map(g=>{
+     '<div class="raidTargets" role="group" aria-label="'+action+' 대상 선택">'+opponents.map(g=>{
        const active=playing(g),chosen=g.id===target
        const state=active?g.day+'일차':g.phase==='lobby'?'대기':g.phase==='won'?'우승':g.forfeit?'퇴장':'탈락'
        return '<button type="button" data-target="'+g.id+'" aria-pressed="'+chosen+'" '+(active?'':'disabled')+'><b>'+(chosen?'✓ ':'')+g.id+'조</b><small>'+state+'</small></button>'
      }).join('')+'</div>'
+ }
+ function direct(){
+   const all=snapshot.requests||[],incoming=all.filter(q=>q.to===game.team),sent=all.filter(q=>q.from===game.team)
+   const card=q=>{
+     const received=q.to===game.team,id=received?q.from:q.to,buy=(q.side==='buy')!==received
+     const button=(kind,title,cls='mini')=>'<button class="'+cls+'" data-order="'+kind+'" data-to="'+id+'" data-ref="'+q.id+'">'+title+'</button>'
+     return '<div class="privateDeal"><div><b>'+id+'조'+(received?'의 요청':'에 보냄')+'</b><br>우리 조가 '+items[q.item]+' '+q.n+'개 '+(buy?'구매':'판매')+' · '+coin(q.n*q.unit)+'</div><div>'+
+       (received?button('decline','거절')+button('accept','수락','gold'):button('withdraw','취소'))+'</div></div>'
+   }
+   return (incoming.length?'<h3>받은 요청 · '+incoming.length+'</h3>'+incoming.map(card).join(''):'')+
+     pickTeam(partner,'거래')+
+     '<div class="tradeWay">'+[['buy','우리 조가 구매'],['sell','우리 조가 판매']].map(([k,t])=>'<button data-side="'+k+'" class="'+(side===k?'chosen':'')+'">'+t+'</button>').join('')+'</div>'+
+     '<div class="tradeForm"><label>물자<select id="itemPick">'+items.map((s,i)=>pick(i,s,which)).join('')+'</select></label>'+num('qty',qty,20,'수량')+num('unit',unit,99,'개당 금화')+'</div>'+
+     '<div class="row bill"><b id="quote"></b><button class="gold" data-order="propose" data-to="'+partner+'">'+(partner?partner+'조에 ':'')+'요청 보내기</button></div>'+
+     '<p>상대가 수락하면 창고에서 물자와 금화가 교환돼요. 요청은 90초 뒤에 만료돼요.</p>'+
+     (sent.length?'<h3>보낸 요청 · '+sent.length+'</h3>'+sent.map(card).join(''):'')
+ }
+ function raid(me){
+   const dest=solo?me:snapshot.teams.find(t=>t.id===target)
+   const out=solo?raidLimit:raidCap(me.day),incoming=solo?raidLimit:raidCap(dest?.day||1)
+   const info=solo?'내 기지에 몬스터를 불러 방어를 연습하세요.':me.day===1||dest?.day===1?
+     '첫날 보호 중 · 양쪽이 모두 2일차가 되면 슬라임부터 보낼 수 있어요.':
+     '낮에 보내면 그날 밤, 밤에 보내면 바로 합류해요. 받는 한도는 모든 공격 조가 공유해요.'
+   const targets=solo?'':pickTeam(target,'파견')
    return targets+'<p>'+info+'</p>'+
      '<div class="grades">'+monsters.map((s,i)=>{
        const lock=!solo&&Math.min(me.day,dest?.day??me.day)<unlockDay[i]
@@ -73,6 +93,14 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    const valid=x=>Number.isInteger(x)&&x>0
    const ok=tab==='raid'?valid(count)&&count<=5:valid(qty)&&qty<=20&&(solo||valid(unit)&&unit<=99)
    tag.innerHTML=ok?'총 '+coin(amount):'수량 확인'
+   if(tab==='direct'){
+     const issue=!ok?'수량과 금액을 확인하세요.':!snapshot.teams.some(g=>g.id===partner&&playing(g))?'거래할 조를 선택하세요.':
+       snapshot.requests?.some(q=>q.from===game.team&&q.to===partner)?'이 조에 이미 요청했어요.':
+       side==='buy'?(snapshot.gold<amount?'금화가 부족해요.':''):snapshot.stock[which]<qty?'판매할 물자가 부족해요.':''
+     $('purchaseIssue').textContent=issue
+     root.querySelector('[data-order="propose"]').disabled=busy||!!issue
+     return
+   }
    const dest=snapshot.teams.find(g=>g.id===(solo?game.team:target))
    const issue=tab!=='raid'?'':solo?(snapshot.sent+count>raidLimit?'오늘의 소환 한도를 넘어요.':''):
      dest&&!playing(dest)?'선택한 조의 경기가 끝났어요. 다른 조를 선택하세요.':
@@ -93,8 +121,13 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    if(!me)return
    $('wallet').innerHTML=coin(snapshot.gold)+snapshot.stock.map((v,i)=>'<span>'+icon(i)+v+'</span>').join('')
    root.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('chosen',b.dataset.tab===tab))
+   const directTab=root.querySelector('[data-tab="direct"]')
+   if(directTab){
+     const n=snapshot.requests?.filter(q=>q.to===game.team).length
+     directTab.textContent=n?'요청 '+n:'거래 요청'
+   }
    const products=$('products'),focus=document.activeElement
-   const content=tab==='score'?score():tab==='trade'?trade(me):raid(me)
+   const content=tab==='score'?score():tab==='trade'?trade(me):tab==='direct'?direct():raid(me)
    if(content!==lastContent){
      const key=products.contains(focus)&&['target','grade'].find(k=>focus.dataset[k]!=null)
      const y=modal.scrollTop
@@ -152,19 +185,22 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    if(b.id==='refreshMarket')return update()
    if(b.dataset.tab){tab=b.dataset.tab;modal.scrollTop=0;paint();return update()}
    if(b.dataset.target!=null){
-     target=Number(b.dataset.target);onSelect(target);paint();return
+     if(tab==='direct')partner=Number(b.dataset.target)
+     else {target=Number(b.dataset.target);onSelect(target)}
+     paint();return
    }
+   if(b.dataset.side){side=b.dataset.side;paint();return}
    if(b.dataset.grade!=null){grade=Number(b.dataset.grade);paint();return}
    const kind=b.dataset.order
    if(!kind)return
    const to=Number(b.dataset.to)
    if(kind==='raid'&&!solo&&(!to||to!==target||!snapshot.teams.some(t=>t.id===to&&playing(t))))return
    const listing=snapshot.teams.find(g=>g.id===(kind==='cancel'?game.team:to))?.offer
-   update({kind,id:randomKey(),item:which,n:kind==='raid'?count:qty,unit,type:grade,to,offer:listing?.id})
+   update({kind,id:randomKey(),side,item:which,n:kind==='raid'?count:qty,unit,type:grade,to,offer:b.dataset.ref||listing?.id})
  }
  const ticker=setInterval(()=>{
    if(!current()){clearInterval(ticker);return}
-   if((tab==='score'||tab==='raid'&&!solo&&document.activeElement?.tagName!=='INPUT'&&document.activeElement?.tagName!=='SELECT')&&!busy)update()
+   if((tab==='score'||(tab==='raid'||tab==='direct')&&!solo&&document.activeElement?.tagName!=='INPUT'&&document.activeElement?.tagName!=='SELECT')&&!busy)update()
  },3000)
  update()
 }

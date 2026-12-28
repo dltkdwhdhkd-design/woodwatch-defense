@@ -369,7 +369,7 @@ function render(){
  $('market').hidden=!team&&!m.practice
  if(!$('market').hidden){
    $('market').disabled=lobby
-   html('market',symbol('coin',24)+'<b>'+m.bank.gold+'</b> '+(m.practice?'상점 · 소환':'거래 · 파견')+'<kbd>G</kbd>')
+   html('market',symbol('coin',24)+'<b>'+m.bank.gold+'</b> '+(m.practice?'상점 · 소환':m.offers?'거래 요청 '+m.offers:'거래 · 파견')+'<kbd>G</kbd>')
  }
  html('stock','<div class="row"><strong>기지 Lv.'+core.lv+'</strong>'+core.hp+' / '+core.max+'</div>'+meter(core.hp,core.max)+numbers(m.stock))
  html('bag','<div class="row"><strong>배낭 '+bagSize(me)+'/18</strong><span class="cost">'+symbol('heart',16)+Math.ceil(me.hp)+'</span></div>'+numbers(me.bag))

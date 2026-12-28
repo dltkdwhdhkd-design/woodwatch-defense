@@ -74,7 +74,49 @@ export function marketCard(m){
    eliteReceived:m.bank?.eliteReceived||0,kingReceived:!!m.bank?.kingReceived,
    sent:m.bank?.sent||0,eliteSent:m.bank?.eliteSent||0,kingSent:!!m.bank?.kingSent,received:m.bank?.received||0}
 }
-export function deal(m,other,o){
+const direct=['propose','accept','decline','withdraw']
+export const paired=kind=>kind==='buy'||kind==='raid'||direct.includes(kind)
+export const requestsFor=(teams,id,now)=>teams.flatMap(g=>
+  (g.bank?.requests||[]).filter(q=>q.expires>now&&(q.from===id||g.team===id)).map(q=>({...q,to:g.team})))
+// Store just one copy at the recipient. No stock or gold is held hostage.
+// Both teams are locked and terms are read from that copy on acceptance.
+function exchange(m,other,o,now){
+ if(!m.team||!other?.team||other.team===m.team)return {error:'다른 조를 선택하세요.'}
+ const outgoing=o.kind==='propose'||o.kind==='withdraw'
+ const [sender,receiver]=outgoing?[m,other]:[other,m]
+ const inbox=(receiver.bank.requests||[]).filter(q=>q.expires>now)
+ const pending=inbox.find(q=>q.from===sender.team)
+ if(o.kind==='propose'){
+   const {item,n,unit,side}=o
+   if(!playing(other))return {error:'경기 중인 조를 선택하세요.'}
+   if(!Number.isInteger(item)||!items[item]||!Number.isInteger(n)||n<1||n>20||
+      !Number.isInteger(unit)||unit<1||unit>99||!['buy','sell'].includes(side))return {error:'거래 조건을 확인하세요.'}
+   if(pending)return {error:'이 조에 보낸 요청이 남아 있어요. 먼저 취소하세요.'}
+   if(side==='sell'?m.stock[item]<n:m.bank.gold<n*unit)return {error:'우리 조의 물자 또는 금화가 부족해요.'}
+   receiver.bank.requests=[...inbox,{from:m.team,id:o.id,side,item,n,unit,expires:now+90000}]
+   other.bank.notice=m.team+'조의 거래 요청 · '+items[item]+' '+n+'개 · G로 확인'
+   return {msg:other.team+'조에 거래 요청을 보냈어요.'}
+ }
+ if(!pending||pending.id!==o.offer)return {error:'이미 처리됐거나 만료된 거래 요청이에요.'}
+ const {item,n,unit,side}=pending,price=n*unit
+ let msg
+ if(o.kind==='accept'){
+   if(!playing(other))return {error:'상대 조의 경기가 끝났어요.'}
+   const [buyer,seller]=side==='buy'?[sender,receiver]:[receiver,sender]
+   if(buyer.bank.gold<price)return {error:buyer.team+'조의 금화가 부족해요.'}
+   if(seller.stock[item]<n)return {error:seller.team+'조의 물자가 부족해요.'}
+   buyer.bank.gold-=price;seller.bank.gold+=price
+   seller.stock[item]-=n;buyer.stock[item]+=n
+   const receipt=g=>items[item]+' '+n+'개 '+(g===buyer?'구매 · −':'판매 · +')+price+'금화'
+   msg=receipt(m);other.bank.notice=m.team+'조 거래 완료 · '+receipt(other)
+ }else{
+   msg='거래 요청 '+(outgoing?'취소':'거절')
+   other.bank.notice=m.team+'조 · '+msg
+ }
+ receiver.bank.requests=inbox.filter(q=>q!==pending)
+ return {msg}
+}
+export function deal(m,other,o,now=Date.now()){
  if(!playing(m))return '게임 진행 중에만 거래할 수 있어요.'
  const b=m.bank
  if(!o||typeof o.id!=='string'||!/^[a-f0-9]{32}$/.test(o.id))return '요청 번호 오류'
@@ -84,7 +126,11 @@ export function deal(m,other,o){
  const itemOK=Number.isInteger(item)&&item>=0&&item<3
  const solo=!!m.practice
  let msg
- if(kind==='list'&&!solo){
+ if(direct.includes(kind)){
+   const x=exchange(m,other,o,now)
+   if(x.error)return x.error
+   msg=x.msg
+ }else if(kind==='list'&&!solo){
    if(b.offer)return '기존 판매를 먼저 취소하세요.'
    if(!itemOK||!qty(20)||!Number.isInteger(unit)||unit<1||unit>99)return '수량은 1~20개, 개당 가격은 1~99금화로 정하세요.'
    if(m.stock[item]<n)return '창고에 판매할 물자가 부족해요.'
