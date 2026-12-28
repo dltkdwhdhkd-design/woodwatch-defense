@@ -738,3 +738,36 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 #teacherResults>.reportTable td:last-child{color:#ffdf92}
 #reopenResults{font-size:17px;margin:9px 0 15px}
 @media(max-width:560px){#teacherResults{padding:15px}#teacherResults h2{font-size:17px}#teacherResults .resultHead{top:-15px}}
+
+/* Appearance and fifth-level material choices */
+#customize{color:#ffdf8a;font-size:14px;padding:0 1px 8px}
+#myLook{width:37px}
+.fitting,.swatches,.inlayList,.rareStock{display:flex;align-items:center;gap:8px}
+.fitting{justify-content:center;background:radial-gradient(ellipse at 28% 58%,#315579,#101f36 68%);border:1px solid #4a6484;border-radius:10px;gap:14px}
+.fitting span{display:block;font-size:14px;color:#c6dcf7;margin:5px 0 10px}
+#modal:has(#closet),#modal:has(#imbue){width:min(94vw,510px);padding:20px}
+#closet h3{font-size:15px;margin:12px 0 6px}
+#closet p,#imbue p{font-size:14px;margin:12px 0;color:#d8e7ff}
+.swatches{flex-wrap:wrap;gap:5px}
+.swatches button,.inlayList button{background:#13253f;border:2px solid #405679;font-size:14px;border-radius:7px;padding:8px;gap:6px}
+.swatches i{width:14px;height:14px;border-radius:50%;box-shadow:inset -2px -3px #14244847}
+.swatches [aria-pressed=true]{color:#ffdf80;border-color:#ffd564;background:#644127}
+.inlayList{flex-direction:column;align-items:stretch;gap:6px}
+.inlayList button{text-align:left;justify-content:flex-start;gap:14px;padding:10px 15px;white-space:normal}
+.inlayList button:disabled{filter:none;background:#19243a;border-color:#374767}
+.inlayList button:disabled strong{color:#98a5b9}
+.inlayList b,.inlayList strong{color:var(--hue);font-size:16px}
+.inlayList strong{margin-left:auto}
+.inlayList small{display:block;line-height:1.4;font-size:13px;margin-top:3px;color:#d4e4ff}
+.inlayList button[aria-pressed=true]{border-color:var(--hue);background:#364966}
+.rareStock{margin:8px auto;justify-content:space-evenly;flex-wrap:wrap;color:#d9e8ff;font-size:13px}
+.facet{display:inline-block;width:14px;height:20px;vertical-align:middle;flex-shrink:0;margin-right:4px;background:conic-gradient(from 45deg,var(--hue) 25%,#0003 25% 50%,var(--hue) 50% 75%,#fff7 75%) var(--hue);clip-path:polygon(50% 0,100% 45%,50% 100%,0 45%)}
+.boundInfo{padding:7px;border:1px solid currentColor;background:#14233b;border-radius:7px;font-size:13px;white-space:nowrap}
+@media(max-width:530px){
+ #modal:has(#closet),#modal:has(#imbue){padding:16px}
+ .rareStock{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+ .fitting img{width:96px}
+ #imbue .actions button,.swatches button{padding:8px 5px;font-size:13px}
+ .inlayList button{padding:7px 8px;gap:9px}
+ .inlayList small{font-size:12px}
+}

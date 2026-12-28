@@ -2,7 +2,7 @@ import {seatKey,readSeat,saveSeat,clearSeat} from './reconnect.js'
 import {reportView} from './reports.js'
 import {workshop} from './workshop.js'
 import {specialty,monsters} from './economy.js'
-import {edgeX,edgeY,gearLevel,skillCap,spent} from './world.js'
+import {hats,armors,dyes,lookCount,validLook,essenceOf,edgeX,edgeY,gearLevel,skillCap,spent} from './world.js'
 import {tactics} from './tactics.js'
 import {cadence,trackMotion} from './motion.js'
 import {gameURL,post,inSeoul} from './network.js'
@@ -10,7 +10,7 @@ import {newPractice,command,advance,look,attacks} from './sim.js'
 import {duration,roundReport,values} from './economy.js'
 import {showArena} from './arena-ui.js'
 import {classroomUI} from './classroom.js'
-import {draw,coords,spot,glyph,symbol} from './art.js'
+import {portrait,metalColors,clothColors,draw,coords,spot,glyph,symbol} from './art.js'
 import {rescueRange,shopId,nightShop,sites,colors,items,weapons,bagSize,near,dist,nightly,sides,options,templates,cap,walk,siteAt,model,defenses,title,refund,buildError,placement,enough,polar,within} from './world.js'
 const $=id=>document.getElementById(id)
 const group='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-2a4 4 0 014-4h6a4 4 0 014 4v2M16 4a4 4 0 010 8m2 2a5 5 0 014 5v1"/></svg>'
@@ -51,6 +51,14 @@ function soundLabel(){$('sound').innerHTML=glyph(muted?'mute':'sound');$('sound'
 $('sound').onclick=()=>{muted=!muted;soundLabel();sound()};soundLabel()
 $('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('이 브라우저에서는 전체 화면을 지원하지 않아요')}}
 function toast(s,time=2100){clearTimeout(toastID);$('toast').textContent=s;toastID=setTimeout(()=>$('toast').textContent='',time)}
+function playEffects(){
+   const fx=m.effects.at(-1)
+   if(!fx||fx.id<=was)return
+   const drops=m.effects.filter(f=>f.id>was&&f.type.startsWith('drop')).map(f=>essenceOf(+f.type.slice(4)).name)
+   if(drops.length)toast('조 창고 입고 · '+drops.join(' + '),2400)
+   was=fx.id
+   sound(drops.length?980:fx.type==='hit'?95:fx.type==='loot'?790:300)
+}
 function stopAttack(){fieldAttack=dragAim=null;keys.delete('Space')}
 function resetInput(){keys.clear();stopAttack();pointerAim=null;joy={x:0,y:0};goal=null;$('stick').firstElementChild.style.transform=''}
 function panel(title,html,lock=false){
@@ -66,6 +74,7 @@ const mapUI=tactics({panel,modal,game:()=>({m,me}),send:act,toast,visit:goShoppi
 modal.oncancel=e=>{if(modal.dataset.lock)e.preventDefault()}
 function guide(){
  panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>마지막까지 살아남은 조</strong>가 승리합니다. 매일 적의 수와 힘이 늘고 10일마다 드래곤이 등장해요. 기지가 버티면 11일차 이후에도 계속됩니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
+ '<h3>꾸미기와 재접속</h3><p>첫 화면이나 대기실에서 캐릭터 꾸미기를 누르세요. 연결이 끊겼다면 방 나가기를 누르지 마세요. 같은 기기와 브라우저에서 2분 안에 같은 게임 주소를 열고 내 별명 옆 이어하기를 누르면 됩니다.</p>'+
  '<h3>낮 · 채집과 건설</h3><p>첫날 낮은 42초, 그다음부터는 36초예요. 시간이 다 되면 자동으로 밤이 시작됩니다.</p><p>WASD나 방향키로 움직이세요. 이동할 곳을 클릭하거나 화면의 조이스틱을 사용해도 됩니다.</p><p>통나무, 바위, 수정, 상자를 누르거나 가까이 가서 <strong>E</strong>로 채집하세요. 배낭은 18개까지 담습니다. 중앙 성에 가져와 보관해야 모두 쓸 수 있어요.</p>'+
  '<h3>전술 지도 · M</h3><p>전술 지도에서 자원, 대원, 몬스터와 화살탑 사거리를 확인하세요. 흰 테두리가 나, 노란 화살표가 습격 방향입니다. 지도를 누르면 같은 조 대원에게 6초간 지원 신호가 보입니다.</p>'+
  '<h3>특성과 대장간 · B</h3><p>대기실이나 낮에 내 특성을 자유롭게 찍으세요. 3점으로 시작해 아침마다 2점씩, 최대 12점까지 얻습니다. 낮에는 무료로 다시 나눌 수 있어요. 조원이 낮에 중앙 성에서 무기를 강화하면 모두가 그 무기를 강화된 상태로 씁니다. 무기는 언제든 교체할 수 있어요.</p>'+
@@ -77,8 +86,10 @@ function guide(){
  '<p>시설 가까이에서 E, R, F 또는 동작 버튼을 사용하세요. 낮에 철거하면 남은 체력 비율에 따라 자재를 돌려받아요. 기지 강화는 최대 체력과 아군 공격력을 높입니다.</p>'+
  '<h3>수업으로 참여하기</h3><p>교사가 수업방을 만들고 코드를 공유합니다. 학생은 코드로 참가한 뒤 자기 조를 선택하세요. 각 조가 함께 쓸 자재와 기지는 조마다 따로 관리됩니다. 게임은 교사가 시작합니다. 교사는 관리 화면에서 조 카드를 눌러 실시간으로 관전할 수 있어요.</p>'+
  '<h3>금화와 조별 생존전</h3><p>수업방은 10금화로 시작해요. 첫날은 채집 3회 또는 처치 3마리당 1금화, 둘째 날은 2회 또는 2마리당 1금화예요. 셋째 날부터 정상 보상을 받아요. 첫날은 모든 조의 몬스터 파견이 금지됩니다. 왼쪽 금화 버튼이나 G로 교역소를 열고 물자 판매, 구매, 다른 조에 몬스터 파견, 순위 확인을 할 수 있어요. 파견된 적은 노란 별로 표시됩니다.</p>'+
+ '<h3>5단계 특수 강화</h3><p>기지·방벽·화살탑과 공용 무기는 5단계까지 강화할 수 있어요. 4단계에서 일반 자재와 특수 재료 1개를 함께 씁니다. 시설 옆에서 강화 버튼을 누르거나 중앙 성에서 B → 공용 무기 → 재료 선택을 누르세요.</p>'+
+ '<p>와이번은 18% 확률로 1개, 오크 왕은 1개, 드래곤은 2개를 조 창고에 남겨요. 화염핵·서리꽃·천둥석·생명씨앗 중 무작위예요. 자재 선택 화면에서 효과를 비교하세요. 사용한 특수 재료는 철거해도 돌아오지 않아요.</p>'+
  '<h3>거래 요청과 야간 상점</h3><p>G의 거래 요청에서 원하는 조를 고르고 구매 또는 판매를 제안하세요. 수락하면 물자와 금화가 교환됩니다. 몬스터 파견은 2일차 2코부터 매일 2코씩 늘어 11일차에 최대 20코가 됩니다. 한 조로 들어오는 파견에도 같은 한도가 적용돼요.</p>'+
- '<p>5일차부터 밤마다 M 지도에 야간 상점이 나타나요. 금화 표시를 누르거나 상점까지 걸어가서 E로 여세요. 목재와 돌, 수정을 사면 창고에 바로 들어갑니다.</p>'+
+ '<p>5일차 밤부터 40% 확률로 야간 상점이 열려요. 위치는 매번 달라지니 M 지도에서 확인하세요. 금화 표시를 누르거나 상점까지 걸어가서 E로 여세요. 목재와 돌, 수정을 사면 창고에 바로 들어갑니다.</p>'+
  '<h3>혼자 연습</h3><p>밤 시작으로 습격을 앞당길 수 있어요. 금화 버튼에서 연습 상점과 몬스터 소환을 쓸 수 있습니다. 연습 중에는 메뉴와 도움말을 열면 시간이 멈춥니다.</p>'+
  '<h3>밤 · 방어전</h3><p><strong>1 장검</strong>은 가까운 적 여럿을 베고, <strong>2 활</strong>은 가장 멀리 닿아요. <strong>3 불꽃 지팡이</strong>는 적이 모인 곳에 효과적입니다.</p><p>마우스를 움직이거나 이동키로 방향을 정한 뒤 <strong>Space 또는 우클릭</strong>을 누르고 있으면 무기 속도에 맞춰 연속 공격합니다. 적을 직접 클릭하거나 터치 공격 버튼을 끌어 방향을 바꿀 수 있어요. 짧게 누르면 한 번 공격합니다. 장검은 정면을 베고, 화살은 직선으로 날아가며, 불꽃은 충돌 지점에서 폭발해요. 쓰러지면 12초 뒤 기지에서 부활합니다. 조원이 옆에서 E 또는 구조하기를 누르면 현장에서 즉시 부활해요. 부활 직후 1.5초 동안은 피해를 받지 않습니다.</p><p>방벽은 아군이 통과할 수 있습니다. 기지 체력이 0이 되면 모두 패배합니다. 온라인에서는 도움말을 열어도 전투는 계속됩니다.</p><button id="got" class="wide gold">확인</button>')
  $('got').onclick=()=>modal.close()
@@ -91,6 +102,50 @@ function changeName(){
 $('dice').onclick=changeName;changeName()
 const local=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch{}}
 if(local('woodName'))$('name').value=local('woodName')
+let costume=Number(local('woodLook'))
+if(!validLook(costume))costume=0
+function showLook(){
+ $('myLook').innerHTML='<img width="41" alt="" src="'+portrait(costume)+'">'
+ demo.players[0].look=costume
+}
+function customize(){
+ if(m&&m.phase!=='lobby')return
+ let draft=me?.look??costume
+ panel('캐릭터 꾸미기','<section id="closet"></section>')
+ const root=$('closet')
+ const preview=()=>{
+   const hat=draft%5,suit=Math.floor(draft/5)%4,dye=Math.floor(draft/20)
+   const picks=(list,swatches,slot,current)=>'<div class="swatches">'+list.map((name,i)=>
+     '<button data-slot="'+slot+'" data-choice="'+i+'" aria-pressed="'+(i===current)+'">'+
+     (swatches?'<i style="background:'+swatches[i]+'"></i>':'')+name+'</button>').join('')+'</div>'
+   root.innerHTML='<div class="fitting"><img alt="내 캐릭터" width="126" src="'+portrait(draft,me?.weapon||0)+'">'+
+     '<div><strong>'+hats[hat]+'</strong><span>'+armors[suit]+' 갑옷 · '+dyes[dye]+' 망토</span><button data-random class="mini">무작위 조합</button></div></div>'+
+     '<h3>머리 장식</h3>'+picks(hats,null,0,hat)+'<h3>갑옷</h3>'+picks(armors,metalColors,1,suit)+
+     '<h3>망토</h3>'+picks(dyes,clothColors,2,dye)+'<p>외형만 바뀌어요. 무기와 특성은 자유롭게 고를 수 있어요.</p>'+
+     '<button class="gold wide" data-wear>적용하기</button>'
+ }
+ root.onclick=e=>{
+   const b=e.target.closest('button')
+   if(!b)return
+   const d=b.dataset
+   if(d.wear!=null){
+     modal.close()
+     if(m&&m.phase!=='lobby')return
+     costume=draft;local('woodLook',String(draft));showLook()
+     if(m)act('dress',{look:draft})
+     return
+   }
+   if(d.random!=null)draft=Math.floor(Math.random()*lookCount)
+   else{
+     const scale=[1,5,20][d.slot],n=[5,4,6][d.slot]
+     draft+=(+d.choice-Math.floor(draft/scale)%n)*scale
+   }
+   preview()
+ }
+ preview()
+}
+$('myLook').onclick=$('customize').onclick=customize
+showLook()
 const tabId=randomKey()
 let lastSeatWrite=0
 function resumeTeamButton(){
@@ -159,7 +214,7 @@ async function connect(op,id=0,key='',targetCode='',resume=false){
  token=key||(op==='join'&&local('woodKey'+code))||randomKey()
  try{
    const start=performance.now()
-   const r=await post({op,token,name,code,team:id,resume})
+   const r=await post({op,token,name,code,team:id,resume,look:costume})
    if(r.classroom){$('error').textContent='';school.open(code,token,false,r.classroom);return}
    if(!r.state){
      $('error').textContent=r.error||'잠시 후 다시 시도하세요'
@@ -199,7 +254,7 @@ function followTeam(r){
 function practice(){
  const name=$('name').value.trim()||'연습 대원'
  local('woodName',name);beginGame('',0);sound()
- m=newPractice(name);me=m.players[0];seq=me.ack
+ m=newPractice(name,costume);me=m.players[0];seq=me.ack
  render();toast('혼자 연습 · '+m.left+'초 후 밤이 시작돼요',2600)
 }
 $('solo').onclick=practice
@@ -403,7 +458,7 @@ function accept(r,sent,requestId){
    const ping=m.pings?.find(s=>s.id!==me.id&&!prev.pings?.some(b=>b.id===s.id&&b.t===s.t))
    if(ping){sound(925,.18);toast((m.players.find(p=>p.id===ping.id)?.name||'대원')+' · 지원 요청!  전술 지도 확인',1800)}
  }
- if(m.effects.length&&m.effects.at(-1).id>was){const fx=m.effects.at(-1);was=fx.id;sound(fx.type==='hit'?95:fx.type==='loot'?790:300)}
+ playEffects()
  lastUpdate=performance.now();render()
 }
 let lastSend=0
@@ -456,6 +511,7 @@ const remain=()=>m.total-m.count+m.enemies.length+(m.bank?.queue.length||0)
 
 function render(){
  let core=m.build[0],lobby=m.phase==='lobby',day=m.phase==='day',night=m.phase==='night',party=m.players.length
+ if(!lobby&&modal.open&&$('closet'))modal.close()
  const free=skillCap(m,me)-spent(me.skills)
  html('available',free>0&&!night?'+'+free:'')
  $('radar').hidden=!day&&!night
@@ -482,8 +538,9 @@ function render(){
  for(let i=0;i<3;i++){
    $('w'+i).classList.toggle('active',!buildMode&&me.weapon===i)
    const lv=gearLevel(m,i)
-   html('level'+i,lv>1?'Lv.'+lv:'')
-   $('w'+i).title=weapons[i]+' Lv.'+lv
+   const r=essenceOf(m.gearMods?.[i])
+   html('level'+i,r?'<span style="color:'+r.color+'">◆5</span>':lv>1?'Lv.'+lv:'')
+   $('w'+i).title=weapons[i]+' Lv.'+lv+(r?' · '+r.name+' · '+r.attack:'')
  }
  for(const id of ['wall','tower']){ $(id).disabled=lobby||!!me.revive;$(id).classList.toggle('active',id===buildMode) }
  renderActions()
@@ -506,17 +563,31 @@ function renderActions(){
  focus=currentFocus()
  const casualty=focus<-1?m.players.find(p=>p.id===-2-focus):null
  $('interact').classList.toggle('rescue',!!casualty)
+ if(m.phase==='lobby'){
+   selection=[{cmd:'dress'}]
+   html('interact','<button data-slot="0"><kbd>E</kbd>캐릭터 꾸미기</button>')
+   return
+ }
  selection=casualty?[{cmd:'rescue',name:safe(casualty.name)+' 구조하기',player:casualty.id,cost:[]}]:options(m,me,focus)
- html('interact',selection.map((o,j)=>'<button data-slot="'+j+'"><kbd>'+['E','R','F'][j]+'</kbd>'+o.name+costIcons(o.cost)+'</button>').join(''))
+ const b=m.build[focus]||siteAt(m,focus),r=essenceOf(b?.mod)
+ const info=r?'<span class="boundInfo" style="color:'+r.color+'" title="'+(b.kind==='tower'?r.tower||r.attack:r.guard)+'">◆ '+r.name+' Lv.5</span>':''
+ html('interact',info+selection.map((o,j)=>'<button data-slot="'+j+'"><kbd>'+['E','R','F'][j]+'</kbd>'+o.name+costIcons(o.cost)+'</button>').join(''))
 }
 function use(j){
  const a=selection[j],id=focus
  if(!a){if(j===0)toast(m.phase==='lobby'?'게임 시작 후 채집할 수 있어요':'물자나 시설 가까이 이동하세요');return}
+ if(a.cmd==='dress')return customize()
  if(a.cmd==='rescue'){goal=null;act('rescue',{player:a.player});return}
  if(a.cmd==='visit')return visitShop()
+ if(a.cmd==='improve'){
+   const b=m.build[id]||siteAt(m,id)
+   if(b?.lv===4)return smith.choose({site:id})
+   if(b)act('improve',{site:id,level:b.lv})
+   return
+ }
  if(a.cmd==='remove'){
    const s=siteAt(m,id)
-   panel(model(s).name+' 철거','<p>현재 체력에 비례해 창고로 돌아오는 자재</p><div class="nums">'+(costIcons(refund(s),[999,999,999])||'없음')+'</div><div class="actions"><button id="keep" class="plain">취소</button><button id="remove" class="gold">철거</button></div>')
+   panel(model(s).name+' 철거',(s.mod?'<p>'+essenceOf(s.mod).name+' 재료는 돌아오지 않아요.</p>':'')+'<p>현재 체력에 비례해 창고로 돌아오는 자재</p><div class="nums">'+(costIcons(refund(s),[999,999,999])||'없음')+'</div><div class="actions"><button id="keep" class="plain">취소</button><button id="remove" class="gold">철거</button></div>')
    $('keep').onclick=()=>modal.close();$('remove').onclick=()=>{modal.close();act('remove',{site:id})}
  }else act(a.cmd,{site:id})
 }
@@ -732,9 +803,7 @@ function practiceFrame(dt,now){
    else if(m.phase==='night'){sound(160,.45);toast(nightShop(m)?'야간 상점 개장 · M 지도의 금화를 누르세요':'밤이 시작됐습니다! 기지를 지키세요')}
    else toast(m.day+'일차 · 낮이 밝았습니다')
  }
- if(m.effects.length&&m.effects.at(-1).id>was){
-   const f=m.effects.at(-1);was=f.id;sound(f.type==='hit'?95:f.type==='loot'?790:300)
- }
+ playEffects()
  if(before!==m.phase||now-soloRedraw>=90){soloRedraw=now;render()}
 }
 function loop(now){

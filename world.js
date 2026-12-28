@@ -21,7 +21,28 @@ export const spent=spec=>spec?.reduce((a,b)=>a+b,0)??0
 // Keep already earned points when the teacher moves a player to an earlier wave.
 export const skillCap=(m,p)=>Math.min(12,Math.max(2*m.day+1,p.earned||3))
 export const gearLevel=(m,w)=>m.gear?.[w]??1
-export const forgeCost=(w,lv)=>[[[7,5,1],[13,9,2]],[[9,3,1],[16,6,2]],[[6,4,2],[11,7,3]]][w]?.[lv-1]
+export const maxLevel=5
+export const forgeCost=(w,lv)=>[
+ [[7,5,1],[13,9,2],[19,14,4],[25,18,6]],
+ [[9,3,1],[16,6,2],[23,10,4],[30,14,6]],
+ [[6,4,2],[11,7,3],[16,11,5],[21,15,7]]
+][w]?.[lv-1]
+// One-based IDs keep an unbound item distinct from every essence.
+export const essences=[
+ {name:'화염핵',color:'#ff9569',attack:'오크 왕·와이번·드래곤에게 피해 +30%',guard:'공격한 적에게 32 피해'},
+ {name:'서리꽃',color:'#81e5ff',attack:'1.5초간 적의 이동과 공격을 늦춤',guard:'공격한 적을 1.5초간 둔화'},
+ {name:'천둥석',color:'#ffe173',attack:'주변 적 하나에 피해 45% 전이',guard:'공격한 적과 주변 적 하나에 각각 20 피해'},
+ {name:'생명씨앗',color:'#92ee95',attack:'명중 시 내 체력 6 회복',tower:'명중 시 이 탑의 체력 14 회복',guard:'공격마다 받는 피해 12 감소'}
+]
+export const essenceOf=id=>essences[id-1]
+export const emptyEssences=()=>essences.map(()=>0)
+export const elite=type=>type===3||type===7||type===8
+export const corePower=lv=>1+.22*Math.min(3,lv-1)+.06*Math.max(0,lv-4)
+export const hats=['기사 투구','마법사 모자','숲의 후드','여우 가면','날개 투구']
+export const armors=['은빛','황금','흑철','장미']
+export const dyes=['하늘','진홍','비취','보라','호박','분홍']
+export const lookCount=hats.length*armors.length*dyes.length
+export const validLook=n=>Number.isInteger(n)&&n>=0&&n<lookCount
 export const colors=['#62cfff','#ff7475','#75eb84','#e1a0ff']
 export const costs=['나무','돌','수정']
 export const nightly=[[0,1],[2,3],[0,2,1],[3,1,2],[0,1,2,3]]
@@ -67,23 +88,45 @@ export const defenses={
  ]
 }
 export const model=s=>defenses[s.kind][s.variant??0]
-export const durability=(s,lv)=>model(s).hp+model(s).gain*(lv-1)
-export const towerRange=s=>model(s).range+12*((s.lv||1)-1)
-export const slowFactor=e=>e.frost>0?(e.type===3||e.type===8?.78:.55):1
+// Smaller gains after level three leave room for the level five ability.
+export const growth=lv=>Math.min(lv,3)+.4*Math.max(0,lv-3)
+export const durability=(s,lv)=>Math.round(model(s).hp+model(s).gain*(growth(lv)-1))
+export const towerRange=s=>model(s).range+12*(growth(s.lv||1)-1)
+export const slowFactor=e=>e.chill>0?(e.type===3||e.type===8?.7:.4):e.frost>0?(e.type===3||e.type===8?.78:.55):1
 export const title={wall:'방벽',tower:'화살탑'}
 export const SPEED=150
 export const shopId=999
 export const nightShop=m=>m.phase==='night'&&m.day>=5?m.shop:null
 export const siteAt=(m,i)=>i===shopId?nightShop(m):sites[i]||m.pieces.find(s=>s.id===i)
-// Search a ring outside the castle, then expand if the team's defenses occupy it.
-export function locateShop(m){
- for(let d=174;d<=494;d+=40)for(let i=0;i<32;i++){
-   const a=((m.day-5)*9+i)*Math.PI/16
-   const spot={x:Math.round(Math.cos(a)*d),y:Math.round(Math.sin(a)*d),kind:'shop',id:shopId}
-   if(sites.every(s=>dist(s,spot)>48)&&m.pieces.every(s=>boxDistance(s,spot)>36))return spot
+export const shopChance=.4
+// A match seed and night number select the same opening and candidate plots
+// across teams. Only conflicting buildings can force a different location.
+export function rollShop(m){
+ if(m.day<5)return null
+ let state=(m.shopSeed??Math.floor(Math.random()*4294967296))^Math.imul(m.day,0x9e3779b1)
+ function roll(){
+   state=(state+0x6d2b79f5)|0
+   let x=Math.imul(state^(state>>>15),state|1)
+   x^=x+Math.imul(x^(x>>>7),x|61)
+   return ((x^(x>>>14))>>>0)/4294967296
  }
- // The merchant can still be reached through friendly fortifications.
- return {kind:'shop',id:shopId,x:0,y:114}
+ return roll()<shopChance?locateShop(m,roll):null
+}
+// Roll once when the server opens the shop. All clients use this snapshot.
+export function locateShop(m,random=Math.random){
+ const clear=spot=>sites.every(s=>dist(s,spot)>48)&&m.pieces.every(s=>boxDistance(s,spot)>36)
+ const point=(x,y)=>({x:Math.round(x),y:Math.round(y),kind:'shop',id:shopId})
+ for(let i=0;i<48;i++){
+   const spot=point((random()*2-1)*(edgeX-48),(random()*2-1)*(edgeY-60))
+   if(dist(spot)>=220&&dist(spot)<=710&&clear(spot))return spot
+ }
+ // Search the remaining map if a team fills the sampled area with walls.
+ for(let y=60-edgeY;y<=edgeY-60;y+=40)for(let x=48-edgeX;x<=edgeX-48;x+=40){
+   const spot=point(x,y)
+   if(dist(spot)>=160&&clear(spot))return spot
+ }
+ // Friendly pieces are walkable even if every free plot is covered.
+ return point(0,114)
 }
 export const size=s=>s.kind==='wall'?(s.side?[5,30]:[30,5]):s.kind==='tower'?[11,10]:[33,26]
 export const boxDistance=(s,p)=>{
@@ -168,10 +211,10 @@ export function options(m,p,i){
    add(s.item===3?'보급 상자 열기':items[s.item]+' 채집',[], 'take')
  }else if(s.kind==='core'){
    if(bagSize(p))add('창고에 보관',[],'store')
-   if(l<4)add('기지 강화',[7+4*l,5+3*l,2*l],'improve')
+   if(l<maxLevel)add(l===4?'기지 Lv.5 ◆':'기지 강화',[7+4*l,5+3*l,2*l],'improve')
    if(b.hp<b.max)add('기지 수리',[3,2,0],'mend')
  }else{
-   if(l<3)add(model(s).name+' 강화',upgrade(s.kind,l),'improve')
+   if(l<maxLevel)add(model(s).name+(l===4?' Lv.5 ◆':' 강화'),upgrade(s.kind,l),'improve')
    if(b.hp<b.max)add('수리',[2,1,0],'mend')
    if(m.phase==='day')add('철거',[],'remove')
  }
