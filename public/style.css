@@ -710,3 +710,14 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 #arena .raidForm #quote{flex:auto;align-self:center;text-align:center;font-size:14px}
 #arena .raidForm [data-max]{font-size:13px;min-height:36px;padding:5px}
 @media(max-width:440px){#arena .raidForm .gold{width:100%}#arena .grades button{font-size:12px}}
+#nightStore .row,.shelf,.shelf>div,.shelf button span,#shopGold{display:flex;align-items:center;gap:7px}
+#nightStore .row,.shelf{justify-content:space-between;flex-wrap:wrap}
+#nightStore .row{color:#c2d2ec;font-size:14px}
+#shopGold,.shelf button span{color:#ffdf75}
+.shelf{margin-top:8px;padding:9px;background:#12213b;border-radius:8px;border:1px solid #445d82}
+.shelf button{background:#294766;border:2px solid #50749a;font-size:15px;padding:4px 10px;color:#fff;border-radius:6px;min-width:57px}
+.shelf button:enabled:hover{border-color:#ffd668}
+.shelf button span{justify-content:center;gap:3px;font-size:13px}
+.shelf small{color:#b8ccdf}
+#toShop:not([hidden]){display:flex;justify-content:center;align-items:center;gap:6px;font-size:16px;min-height:38px;margin:8px 0}
+@media(max-width:470px){.shelf>div:last-child{width:100%}.shelf button{flex:1}}

@@ -272,7 +272,7 @@ export function watchView(row,team,now){
      moving:online&&!!(p.input.x||p.input.y||p.input.goal)}
  })
  return {version:row.version,state:{team,phase,day,clock,survived,left,count,total,round,kills,build,
-   pieces,enemies,effects,stock,players,forfeit,champion,gear:game.gear,pings:game.pings,gold:game.bank?.gold??10,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
+   pieces,enemies,effects,stock,players,forfeit,champion,gear:game.gear,shop:game.shop,pings:game.pings,gold:game.bank?.gold??10,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
 }
 export async function request(db,data,now=Date.now(),hops=0){
  if(!data||!['create','join','sync','leave','teach','board','groups','manage','arena','watch'].includes(data.op))return {error:'잘못된 요청'}

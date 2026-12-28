@@ -1,6 +1,6 @@
-import {edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
+import {items,nightShop,locateShop,edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
 import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
-import {newBank,waveType,earnGold,record} from './economy.js'
+import {newBank,waveType,earnGold,record,values} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
 export const attacks=[
  {wind:.09,cool:.38,range:52,damage:52,halfArc:Math.PI/3},
@@ -32,7 +32,7 @@ function forge(m,p,a){
  emit(m,'forge',p)
  note(p,'공용 '+weapons[w]+' Lv.'+(lv+1)+' 강화 완료')
 }
-export const empty=()=>({bank:newBank(),records:[],gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
+export const empty=()=>({bank:newBank(),shop:null,records:[],gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
 export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
@@ -51,7 +51,7 @@ function placeStructure(m,p,a){
 }
 function use(m,p,i,cmd){
  const s=siteAt(m,i),b=m.build[i]||s
- if(!s||!within(s,p))return note(p,'조금 더 가까이 가세요')
+ if(!s||s.kind==='shop'||!within(s,p))return note(p,'조금 더 가까이 가세요')
  const opt=options(m,p,i).find(a=>a.cmd===cmd)
  if(!opt)return note(p,'이미 변경된 시설입니다')
  if(cmd==='remove'){
@@ -100,10 +100,23 @@ function use(m,p,i,cmd){
  p.builds++;emit(m,'build',s)
  note(p,opt.name+' 완료')
 }
+function purchase(m,p,a){
+ const shop=nightShop(m)
+ if(!shop||a.day!==m.day)return note(p,'야간 상점은 5일차부터 밤에만 열려요.')
+ if(!within(shop,p))return note(p,'야간 상점 가까이 이동하세요.')
+ const {item,n}=a
+ if(!Number.isInteger(item)||item<0||item>=values.length||![1,5,10].includes(n))return note(p,'상품을 다시 선택하세요.')
+ const price=values[item]*n
+ if(!m.bank||m.bank.gold<price)return note(p,'금화가 부족해요.')
+ m.bank.gold-=price;m.stock[item]+=n
+ note(p,items[item]+' '+n+'개 입고 · −'+price+'금화')
+ emit(m,'supply',shop)
+}
 function night(m){
  m.phase='night';m.count=0;m.delay=.7;m.left=0
  m.total=7+m.day*5+m.players.length*(m.day+1)+Math.ceil(m.players.length/2)
  m.party=m.players.length
+ m.shop=m.day>=5?locateShop(m):null
 }
 // A click fixes the direction for this swing, even if the player turns later.
 export function look(p,x,y){
@@ -138,7 +151,8 @@ export function command(m,p,a){
  else if(a.cmd==='forge')forge(m,p,a)
  else if(a.cmd==='weapon'&&[0,1,2].includes(a.weapon))p.weapon=a.weapon
  else if(['day','night'].includes(m.phase)&&!p.revive){
-   if(a.cmd==='ping'){
+   if(a.cmd==='purchase')purchase(m,p,a)
+   else if(a.cmd==='ping'){
      if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return
      m.pings??=[]
      if(m.pings.some(sig=>sig.id===p.id&&m.clock-sig.t<1.5))return
@@ -371,6 +385,7 @@ function step(m,dt){
  if(m.pings?.length)m.pings=m.pings.filter(sig=>m.clock-sig.t<6-1e-8)
  m.effects=m.effects.filter(f=>m.clock-f.t<.85)
  const inNight=m.phase==='night'
+ if(inNight&&m.day>=5&&!m.shop)m.shop=locateShop(m)
  if(inNight||m.phase==='day')m.survived=(m.survived||0)+dt
  if(m.phase==='day'){
    m.left-=dt
@@ -435,7 +450,7 @@ function step(m,dt){
  m.enemies=m.enemies.filter(e=>e.hp)
  if(m.count===m.total&&!m.enemies.length&&!m.bank?.queue.length){
    if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,sentCost:0,receivedCost:0})}
-   m.phase='day';m.day++;m.left=DAY_LATER
+   m.shop=null;m.phase='day';m.day++;m.left=DAY_LATER
    for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
    m.stock[0]+=3;m.stock[1]+=2
  }

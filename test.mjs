@@ -1110,3 +1110,38 @@ test('raid budget allows twenty goblins, two dragons or a mixed force and refres
    advance(m,.1);assert.equal(m.day,12);assert.equal(m.bank.receivedCost,0)
  }
 })
+import {near,nightShop,locateShop,shopId,options} from './public/world.js'
+test('night merchant appears on night five, respects range, inventory, wallet and command replay',()=>{
+ for(const day of [4,5,6,11,20]){
+   const m=newPractice('상인'),p=m.players[0],send=orderFor(m,p)
+   m.day=day
+   assert(!nightShop(m));send('dusk')
+   if(day<5){assert(!nightShop(m));continue}
+   const s=nightShop(m)
+   assert(s);assert.equal(near(m,p,s),shopId)
+   assert.equal(options(m,p,shopId)[0].cmd,'visit')
+   assert.equal(buildError(m,{kind:'tower',side:0,x:s.x,y:s.y}),'야간 상점과 겹쳐요')
+   const order={day,n:5,item:1}
+   send('purchase',order);assert.equal(m.bank.gold,30)
+   p.x=s.x;p.y=s.y
+   for(const bad of [{item:-1},{item:3},{item:'1'},{n:-1},{n:25},{n:1.5},{day:day-1}])send('purchase',{...order,...bad})
+   assert.deepEqual(m.stock,[40,32,3]);assert.equal(m.bank.gold,30)
+   send('purchase',order)
+   command(m,p,{...order,cmd:'purchase',seq:p.ack})
+   assert.equal(m.bank.gold,15);assert.equal(m.stock[1],37)
+   send('purchase',{...order,item:2});assert.equal(m.bank.gold,15)
+   m.total=m.count=1;advance(m,.1)
+   assert(!m.shop);assert(!nightShop(m))
+   send('purchase',order);assert.equal(m.stock[1],39)
+ }
+})
+test('night merchant moves clear of construction and survives the network snapshot',()=>{
+ const m=newPractice('상인')
+ m.day=5
+ const original=locateShop(m)
+ m.pieces=[{...original,kind:'tower',side:0,id:1001,lv:1,hp:80,max:80}]
+ orderFor(m,m.players[0])('dusk')
+ assert.notDeepEqual(m.shop,original)
+ const r=unpackReply(JSON.parse(JSON.stringify(packReply({state:m,you:0}))))
+ assert.deepEqual(nightShop(r.state),m.shop)
+})
