@@ -6,7 +6,7 @@ import {colors,maxTeams} from './world.js'
 // The directory has its own session. A shared invitation never carries teacher authority.
 export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,toast}){
  const $=id=>document.getElementById(id),root=$('classroom')
- let stopWatching=null,removed=[]
+ let stopWatching=null,removed=[],resultsShown=false
  let code='',key='',groups=[],admin=false,session=0,revision=0,saving=false,checking=false
  const states={day:'낮',night:'밤',lobby:'대기',won:'우승',lost:'기지 함락'}
  const finished=g=>['won','lost'].includes(g.phase)
@@ -64,7 +64,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    }
  }
  function open(room,token,teacher,initial=[],excluded=[]){
-   removed=excluded
+   resultsShown=false;removed=excluded
    session++;revision=0;checking=false;saving=false
    code=room;key=token;admin=teacher;groups=initial
    history.replaceState({},'',gameURL(code,admin))
@@ -194,6 +194,30 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    }
    popup.showModal()
  }
+ function showResults(){
+   if(!admin||$('teacherResults'))return
+   const ranking=standings(groups).filter(g=>g.report)
+   if(!ranking.length)return
+   stopWatching?.()
+   const winner=ranking.find(g=>g.phase==='won')
+   const dialog=document.createElement('dialog')
+   dialog.id='teacherResults'
+   dialog.setAttribute('aria-labelledby','finalTitle')
+   const rows=ranking.map(g=>{
+     const {totals:t,mvps,kills}=g.report
+     return '<tr><th>'+g.rank+'위 · '+g.id+'조</th><td>'+g.day+'일</td><td>'+duration(g.time)+'</td>'+
+       [t.builds,t.repairs,t.gathered,t.attacks,t.damage,kills,t.rescues||0].map(n=>'<td>'+n+'</td>').join('')+
+       '<td>'+mvps.map(safe).join(' · ')+(mvps.length?'':'—')+'</td></tr>'
+   }).join('')
+   dialog.innerHTML='<div class="row resultHead"><h2 id="finalTitle">경기 종료 · 조별 통계</h2><button class="mini">닫기</button></div>'+
+     (winner?'<div class="champion">'+symbol('crest',48)+'<strong>'+winner.id+'조 최후 생존 · 우승</strong></div>':'')+
+     '<div class="reportTable"><table><thead><tr>'+['순위 · 모둠','일차','생존','건설','수리','채집','공격','피해량','처치','구조','MVP'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+     '<h3>조별 기여도</h3><div class="reportsGrid">'+ranking.map(g=>reportView(g.report,g.id+'조',true)).join('')+'</div>'
+   root.appendChild(dialog)
+   dialog.querySelector('button').onclick=()=>dialog.close()
+   dialog.onclose=()=>dialog.remove()
+   dialog.showModal()
+ }
  function paint(){
    if(!groups.length)return
    const ranking=standings(groups)
@@ -208,10 +232,16 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      $('allStart').textContent=ended?'다음 경기 준비':'전체 시작'
      $('allStart').disabled=saving||(!ended&&!groups.some(startable))
      const reports=$('classReports')
-     const cards=ranking.filter(g=>g.report).map(g=>reportView(g.report,g.rank+'위 · '+g.id+'조',true)).join('')
+     const cards=ended?'<button id="reopenResults" class="blue wide">전체 경기 통계 다시 보기</button>':
+       ranking.filter(g=>g.report).map(g=>reportView(g.report,g.rank+'위 · '+g.id+'조',true)).join('')
      if(reports.last!==cards){
        reports.last=cards
-       reports.innerHTML=cards?'<h3>조별 경기 결과</h3><div class="reportsGrid">'+cards+'</div>':''
+       reports.innerHTML=ended?cards:cards?'<h3>조별 경기 결과</h3><div class="reportsGrid">'+cards+'</div>':''
+       if(ended)$('reopenResults').onclick=showResults
+     }
+     if(!ended)resultsShown=false
+     else if(!resultsShown&&ranking.some(g=>g.report)){
+       resultsShown=true;showResults()
      }
      const list=$('removedList'),entries=removed.map(p=>'<div class="kickRow"><span>'+p.team+'조 · '+safe(p.name)+'</span><button class="mini" data-allow="'+p.id+'">재입장 허용</button></div>').join('')
      if(list.last!==entries){list.last=entries;list.innerHTML=entries?'<h3>추방한 학생</h3>'+entries:''}
@@ -226,7 +256,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      const action=finished(g)?'<b>'+g.kills+' 처치</b>':
        g.phase==='lobby'?'<button class="mini" data-cmd="start" data-team="'+g.id+'" '+(startable(g)&&!ended?'':'disabled')+'>조 시작</button>':'<b>'+g.kills+' 처치</b>'
      const place=ranking.find(t=>t.id===g.id)
-     const members=g.members?.map(p=>'<button class="studentName" data-team="'+g.id+'" data-person="'+p.id+'" title="이동·추방 · '+safe(p.name)+'" '+(saving?'disabled':'')+'><i style="background:'+colors[p.seat]+'"></i>'+safe(p.name)+'</button>').join('')
+     const members=g.members?.map(p=>'<button class="studentName" data-team="'+g.id+'" data-person="'+p.id+'" title="이동·추방 · '+safe(p.name)+'" '+(saving?'disabled':'')+'><i style="background:'+colors[p.seat]+'"></i>'+safe(p.name)+(p.reconnecting?' · 복귀 대기':'')+'</button>').join('')
      return '<article class="teamCard '+(g.phase==='won'?'victor':'')+'" data-cmd="watch" data-team="'+g.id+'">'+top+'<div class="names">'+(members||'참가 대기 중')+'</div>'+
        (place?'<div class="row rankLine"><strong>'+place.rank+'위 · '+duration(g.time)+'</strong><span>'+g.gold+' 금화</span></div>':'')+
        '<div class="row hpLine"><span>기지 Lv.'+g.level+'</span><span>'+g.hp+' / '+g.max+'</span></div><div class="meter"><i style="width:'+(100*g.hp/g.max)+'%"></i></div>'+

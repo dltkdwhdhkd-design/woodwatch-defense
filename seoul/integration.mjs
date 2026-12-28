@@ -163,3 +163,26 @@ test('direct deal from team 1 to 3 settles once under concurrent acceptance',asy
    assert.deepEqual(result.map(r=>[r.stock[1],r.gold,r.requests.length]),[[29,16,0],[32,10,0],[35,4,0]])
  }finally{await ask(0,'manage',{cmd:'close'})}
 })
+
+test('student recovery rejoins a full team, follows teacher transfers and respects removal',async()=>{
+ const keys=Array.from({length:7},uid)
+ let code
+ const call=async(i,op,team,body={})=>{
+   const r=await (await fetch(url,{method:'POST',body:JSON.stringify({code,team,token:keys[i],op,...body})})).json()
+   assert(!r.busy);return unpackReply(r)
+ }
+ code=(await call(0,'teach',0,{count:2})).code
+ try{
+   for(const i of [1,2,3,4,5])await call(i,'join',i===5?2:1,{name:'P'+i})
+   const b=await call(0,'manage',0,{cmd:'start'})
+   await call(1,'sync',1,{packet:1,actions:[{seq:1,cmd:'weapon',weapon:2}]})
+   assert((await call(6,'join',1,{name:'P1',resume:true})).expired)
+   const student=b.classroom[0].members[0].id
+   const r=await call(1,'join',1,{resume:true})
+   assert.equal(r.state.players.length,4);assert.equal(r.state.players.find(p=>p.id===r.you).weapon,2)
+   await call(0,'manage',1,{cmd:'move',student,to:2})
+   assert.equal((await call(1,'join',1,{resume:true})).state.team,2)
+   await call(0,'manage',2,{cmd:'kick',student})
+   assert((await call(1,'join',1,{resume:true})).kicked)
+ }finally{if(code)await call(0,'manage',0,{cmd:'close'})}
+})

@@ -1,4 +1,7 @@
 import {spawn} from './public/sim.js'
+import {reconnectWindow} from './public/world.js'
+export const holdsSeat=(m,p,now)=>now-p.seen<(m.team?reconnectWindow:25000)
+export const expiredSeat={gone:true,expired:true,error:'복귀할 자리가 만료됐어요. 방 코드로 다시 참가하세요.'}
 const staleRoster={error:'학생이나 조 상태가 바뀌었어요. 새 명단에서 다시 선택하세요.'}
 export const studentId=p=>p.sid||'seat-'+p.id
 export async function studentRoom(db,code,token){
@@ -26,7 +29,7 @@ export function assignments(results,data,now){
  const rooms=results.map(r=>({...JSON.parse(r.data),code:r.code})).filter(m=>
    !['won','lost'].includes(m.phase)&&(shuffle?(active?m.phase!=='lobby':m.phase==='lobby'):m.team===data.team||m.team===data.to))
  if(rooms.length<2)return {error:'이동할 수 있는 조가 두 개 이상 필요해요.'}
- const students=rooms.flatMap(m=>m.players.filter(p=>now-p.seen<25000).map(p=>({
+ const students=rooms.flatMap(m=>m.players.filter(p=>holdsSeat(m,p,now)).map(p=>({
    from:m.team,to:m.team,old:p.id,uid:studentId(p),token:p.token
  })))
  if(shuffle){

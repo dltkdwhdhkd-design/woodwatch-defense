@@ -1,4 +1,4 @@
-import {items,nightShop,locateShop,edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
+import {rescueRange,items,nightShop,locateShop,edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
 import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
 import {newBank,waveType,earnGold,record,values} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
@@ -126,6 +126,18 @@ export function look(p,x,y){
  p.aimX=x/d;p.aimY=y/d
  if(Math.abs(p.aimX)>.01)p.face=Math.sign(p.aimX)
 }
+export const respawnSeconds=12
+function revivePlayer(m,p,rescuer){
+ if(!rescuer)Object.assign(p,spawn(p.id))
+ Object.assign(p,{revive:0,hp:100,hit:0,cool:0,input:{},life:(p.life||0)+1,safeUntil:m.clock+1.5})
+ delete p.strike;delete p.queuedStrike
+ emit(m,'rescue',p)
+ if(rescuer){
+   record(m,rescuer,'rescues')
+   note(rescuer,p.name+' 대원 구조 완료')
+   note(p,rescuer.name+' 대원이 구조했어요!')
+ }else note(p,'기지에서 부활했어요')
+}
 function startStrike(m,p,shot){
  p.strike={...shot,t:m.clock,x:p.x,y:p.y}
  p.cool=attacks[shot.w].cool
@@ -151,7 +163,12 @@ export function command(m,p,a){
  else if(a.cmd==='forge')forge(m,p,a)
  else if(a.cmd==='weapon'&&[0,1,2].includes(a.weapon))p.weapon=a.weapon
  else if(['day','night'].includes(m.phase)&&!p.revive){
-   if(a.cmd==='purchase')purchase(m,p,a)
+   if(a.cmd==='rescue'){
+     const fallen=m.players.find(q=>q.id===a.player)
+     if(!fallen||fallen===p||!fallen.revive||fallen.hp>0)return note(p,'이미 구조됐거나 대상이 없어요.')
+     if(dist(p,fallen)>rescueRange)return note(p,'쓰러진 대원에게 더 가까이 가세요.')
+     revivePlayer(m,fallen,p)
+   }else if(a.cmd==='purchase')purchase(m,p,a)
    else if(a.cmd==='ping'){
      if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return
      m.pings??=[]
@@ -293,6 +310,7 @@ function progressStrike(m,p,power){
 }
 function hitDefense(m,e,obj,point){
  const core=m.build[0],player=obj.weapon!=null
+ if(player&&obj.safeUntil>m.clock)return
  const baseDamage=[8,12,21,46,16,13,10,23,48][e.type]+m.day*2
  let dmg=Math.round(baseDamage*(1+.05*lateBonus(m.day)))
  if(player)dmg=Math.round(dmg*.64*(1-.1*(obj.skills?.[3]||0)))
@@ -305,7 +323,7 @@ function hitDefense(m,e,obj,point){
  }
  obj.hp=Math.max(0,obj.hp-dmg)
  emit(m,e.type===4?'smash':'hit',e,point,dmg)
- if(player){obj.hit=.18;if(!obj.hp){obj.revive=4;delete obj.queuedStrike}}
+ if(player){obj.hit=.18;if(!obj.hp){obj.revive=respawnSeconds;delete obj.strike;delete obj.queuedStrike}}
  else if(!obj.hp){obj.lv=0;if(obj===core)m.phase='lost'}
 }
 function rangedTurn(m,e,dt){
@@ -410,8 +428,8 @@ function step(m,dt){
  for(let p of m.players){
    if(p.revive>0){
      delete p.strike;delete p.queuedStrike
-     p.revive=Math.max(0,p.revive-dt)
-     if(p.revive===0)Object.assign(p,spawn(p.id),{hp:100,life:(p.life||0)+1,input:{}})
+     p.revive-=dt
+     if(p.revive<=1e-7)revivePlayer(m,p,null)
      continue
    }
    p.cool=Math.max(0,p.cool-dt);p.hit=Math.max(0,p.hit-dt)
@@ -456,7 +474,7 @@ function step(m,dt){
  if(m.count===m.total&&!m.enemies.length&&!m.bank?.queue.length){
    if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,sentCost:0,receivedCost:0})}
    m.shop=null;m.phase='day';m.day++;m.left=DAY_LATER
-   for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
+   for(let p of m.players){p.earned=skillCap(m,p);if(!p.revive)p.hp=100}
    m.stock[0]+=3;m.stock[1]+=2
  }
 }

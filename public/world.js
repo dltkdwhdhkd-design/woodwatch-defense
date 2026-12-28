@@ -1,4 +1,6 @@
 export const maxTeams=8
+export const reconnectWindow=120000
+export const rescueRange=40
 // Preserve existing seats in older rooms until the teacher ends that class.
 export const legacyTeams=12
 export const dist=(a,b={x:0,y:0})=>Math.hypot(a.x-b.x,a.y-b.y)

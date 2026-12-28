@@ -1,3 +1,4 @@
+import {holdsSeat} from './roster.js'
 import {deal,marketCard,newBank,paired,requestsFor} from './public/economy.js'
 const arenaKey=(code,i)=>code+':'+String(i).padStart(2,'0')
 export async function arenaRequest(db,code,data,now){
@@ -6,7 +7,7 @@ export async function arenaRequest(db,code,data,now){
    const {results}=await db.prepare('SELECT data FROM rooms WHERE code BETWEEN ? AND ? ORDER BY code')
      .bind(arenaKey(code,1),arenaKey(code,12)).all()
    const teams=results.map(r=>JSON.parse(r.data))
-   const m=teams.find(g=>g.team===team&&g.players.some(p=>p.token===token&&now-p.seen<25000))
+   const m=teams.find(g=>g.team===team&&g.players.some(p=>p.token===token&&holdsSeat(g,p,now)))
    if(!m)return {error:'조 배정을 확인한 뒤 다시 열어 주세요.'}
    const snapshot=()=>({teams:teams.map(marketCard),requests:requestsFor(teams,team,now),gold:m.bank?.gold??10,stock:m.stock,sent:m.bank?.sent||0})
    if(!order)return snapshot()

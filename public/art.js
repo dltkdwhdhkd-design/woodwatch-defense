@@ -1126,7 +1126,12 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    if(e.flash>0)star(x,y-13,'#fff893',5)
  }
  for(let p of m.players){
-   if(p.revive){frame(p.x-5,p.y-11,11,12,'#c3cbce');box(p.x-1,p.y-10,3,8,'#697994');box(p.x-3,p.y-8,7,2,'#697994');continue}
+   if(p.revive){
+     const x=p.x,y=p.y-12+Math.sin(t*5)*2
+     oval(x,p.y,13,4,'#181932aa');glow(x,y,23,'#69f39a8c')
+     frame(x-9,y-9,19,19,'#154236');box(x-2,y-6,5,13,'#82ffac');box(x-6,y-2,13,5,'#82ffac')
+     textBar(x,y-15,24,p.revive,12,'#91ffc0');continue
+   }
    let x=p.sx,y=p.sy
    if(!home&&me?.id===p.id)oval(x,y,14,4,'#5ffffcb5')
    if(home)knight(x,y,t+p.id,p.id,p.weapon,p.moving,p.face)
@@ -1140,7 +1145,12 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    let elapsed=m.clock-f.t
    if(elapsed<0)continue
    const {type,x,y,u,v}=f
-   if(type==='supply'){
+   if(type==='rescue'){
+     for(const i of [-1,0,1]){
+       const u=x+i*12,v=y-8-(i?0:9)-elapsed*41
+       box(u-1,v-4,3,9,'#80ffbb');box(u-4,v-1,9,3,'#80ffbb')
+     }
+   }else if(type==='supply'){
      for(let i=0;i<5;i++)star(u+12*(i-2),v-50-elapsed*50,'#99ff93',4)
    }else if(type==='smash'||type==='forge'){
      const radius=6+elapsed*36

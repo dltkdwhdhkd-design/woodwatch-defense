@@ -17,7 +17,7 @@ export function packReply(reply){
    // Two bits per skill, four for earned points, above the motion flags.
    const kit=(p.skills||[]).reduce((bits,n,i)=>bits|(n<<(3+i*2)),(p.earned||0)<<15)
    const data=[p.id,p.name,pos(p.x),pos(p.y),Math.ceil(p.hp),p.weapon,p.face,unit(p.aimX??p.face),unit(p.aimY??0),
-     pos(p.revive),p.kills,p.builds,p.gathered,+p.online|(+p.moving<<1)|(+!!p.hit<<2)|kit,
+     Math.ceil(p.revive*10)/10,p.kills,p.builds,p.gathered,+p.online|(+p.moving<<1)|(+!!p.hit<<2)|kit,
      s?[s.seq,unit(s.t),s.w,unit(s.dx),unit(s.dy),pos(s.x),pos(s.y),+!!s.done,pos(s.distance||0),s.lv||1,s.rank||0]:0]
    if(p.id===reply.you)data.push(p.bag,p.ack,p.life||0,p.msgId||0,p.message)
    return data

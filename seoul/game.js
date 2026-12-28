@@ -1,3 +1,4 @@
+import {holdsSeat,expiredSeat} from '../roster.js'
 import {manage,settle,blocked,removedReply,rosterReply,keepPlayers,absent,denied,expiry,classTTL,activePlayers,finished,expose,watchView,teamCard,generate} from '../api.js'
 import {empty,hero,control,command,advance} from '../public/sim.js'
 import {templates,maxTeams,legacyTeams} from '../public/world.js'
@@ -123,19 +124,22 @@ async function transact(tx,data,name,full=false){
  if(!r||r.game.directory||now-r.touched>(team?classTTL:expiry))return absent
  const m=r.game
  let p=m.players.find(p=>p.token===token)
+ if(m.team&&((op==='join'&&data.resume&&!p)||(p&&!holdsSeat(m,p,now)&&(op==='sync'||data.resume))))return expiredSeat
+ if(m.team&&p&&!holdsSeat(m,p,now)&&op==='join')p=undefined
  if(!p&&op!=='join'){
    if(team&&op==='sync'){
      const all=await tx`select team,version,touched,data from woodwatch.rooms where code=${code}`
      const others=all.map(decode)
      if(blocked(others.find(x=>!x.team)?.game,token))return removedReply
      const dest=others.find(x=>x.team&&x.game.players.some(q=>q.token===token))
+     if(dest&&!activePlayers(dest.game,now).some(q=>q.token===token))return expiredSeat
      if(dest)return expose(dest.game,code,token,dest.version,dest.touched)
    }
    return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
  }
  if(op==='sync'&&data.packet<=(p.packet||0))return expose(m,code,token,r.version,now)
  for(const q of m.players)if(now-q.seen>1800)q.input={}
- keepPlayers(m,q=>q===p||now-q.seen<25000)
+ keepPlayers(m,q=>q===p||holdsSeat(m,q,now))
  if(!m.team&&!m.players.some(q=>q.id===m.host&&now-q.seen<6000))
    m.host=m.players.find(q=>now-q.seen<6000)?.id??m.players[0]?.id??0
  const elapsed=Math.max(0,now-r.touched)/1000

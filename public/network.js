@@ -97,7 +97,7 @@ export async function post(body){
    catch(e){if(!openingRoom)throw e}
    if(result&&!result.busy){
      // S was also a possible first letter on the original service.
-     if(result.gone&&!result.kicked&&['join','board'].includes(body.op)){
+     if(result.gone&&!result.kicked&&!result.expired&&['join','board'].includes(body.op)){
        const older=await http(endpoint,raw)
        if(older.classroom||older.state){legacy.add(body.code);return unpackReply(older)}
      }

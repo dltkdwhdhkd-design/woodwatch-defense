@@ -79,6 +79,10 @@ function chart(canvas,m,me,t,full){
    const r=full?16:26
    circle(p.x,p.y,r+4,'#08132a',true)
    circle(p.x,p.y,r,p.revive?'#858991':colors[p.id],true)
+   if(p.revive){
+     const k=full?16:32
+     g.fillStyle='#9bffc4';g.fillRect(p.x-k,p.y-k/3,k*2,k*2/3);g.fillRect(p.x-k/3,p.y-k,k*2/3,k*2)
+   }
    if(p.id===me.id)circle(p.x,p.y,r+7,'#ffffff',false,full?3:6)
  }
  const shop=nightShop(m)

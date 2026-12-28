@@ -1,3 +1,4 @@
+import {seatKey,readSeat,saveSeat,clearSeat} from './reconnect.js'
 import {reportView} from './reports.js'
 import {workshop} from './workshop.js'
 import {specialty,monsters} from './economy.js'
@@ -10,7 +11,7 @@ import {duration,roundReport,values} from './economy.js'
 import {showArena} from './arena-ui.js'
 import {classroomUI} from './classroom.js'
 import {draw,coords,spot,glyph,symbol} from './art.js'
-import {shopId,nightShop,sites,colors,items,weapons,bagSize,near,dist,nightly,sides,options,templates,cap,walk,siteAt,model,defenses,title,refund,buildError,placement,enough,polar,within} from './world.js'
+import {rescueRange,shopId,nightShop,sites,colors,items,weapons,bagSize,near,dist,nightly,sides,options,templates,cap,walk,siteAt,model,defenses,title,refund,buildError,placement,enough,polar,within} from './world.js'
 const $=id=>document.getElementById(id)
 const group='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-2a4 4 0 014-4h6a4 4 0 014 4v2M16 4a4 4 0 010 8m2 2a5 5 0 014 5v1"/></svg>'
 const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -79,7 +80,7 @@ function guide(){
  '<h3>거래 요청과 야간 상점</h3><p>G의 거래 요청에서 원하는 조를 고르고 구매 또는 판매를 제안하세요. 수락하면 물자와 금화가 교환됩니다. 몬스터 파견은 2일차 2코부터 매일 2코씩 늘어 11일차에 최대 20코가 됩니다. 한 조로 들어오는 파견에도 같은 한도가 적용돼요.</p>'+
  '<p>5일차부터 밤마다 M 지도에 야간 상점이 나타나요. 금화 표시를 누르거나 상점까지 걸어가서 E로 여세요. 목재와 돌, 수정을 사면 창고에 바로 들어갑니다.</p>'+
  '<h3>혼자 연습</h3><p>밤 시작으로 습격을 앞당길 수 있어요. 금화 버튼에서 연습 상점과 몬스터 소환을 쓸 수 있습니다. 연습 중에는 메뉴와 도움말을 열면 시간이 멈춥니다.</p>'+
- '<h3>밤 · 방어전</h3><p><strong>1 장검</strong>은 가까운 적 여럿을 베고, <strong>2 활</strong>은 가장 멀리 닿아요. <strong>3 불꽃 지팡이</strong>는 적이 모인 곳에 효과적입니다.</p><p>마우스를 움직이거나 이동키로 방향을 정한 뒤 <strong>Space 또는 우클릭</strong>을 누르고 있으면 무기 속도에 맞춰 연속 공격합니다. 적을 직접 클릭하거나 터치 공격 버튼을 끌어 방향을 바꿀 수 있어요. 짧게 누르면 한 번 공격합니다. 장검은 정면을 베고, 화살은 직선으로 날아가며, 불꽃은 충돌 지점에서 폭발해요. 쓰러지면 4초 뒤 기지에서 부활합니다.</p><p>방벽은 아군이 통과할 수 있습니다. 기지 체력이 0이 되면 모두 패배합니다. 온라인에서는 도움말을 열어도 전투는 계속됩니다.</p><button id="got" class="wide gold">확인</button>')
+ '<h3>밤 · 방어전</h3><p><strong>1 장검</strong>은 가까운 적 여럿을 베고, <strong>2 활</strong>은 가장 멀리 닿아요. <strong>3 불꽃 지팡이</strong>는 적이 모인 곳에 효과적입니다.</p><p>마우스를 움직이거나 이동키로 방향을 정한 뒤 <strong>Space 또는 우클릭</strong>을 누르고 있으면 무기 속도에 맞춰 연속 공격합니다. 적을 직접 클릭하거나 터치 공격 버튼을 끌어 방향을 바꿀 수 있어요. 짧게 누르면 한 번 공격합니다. 장검은 정면을 베고, 화살은 직선으로 날아가며, 불꽃은 충돌 지점에서 폭발해요. 쓰러지면 12초 뒤 기지에서 부활합니다. 조원이 옆에서 E 또는 구조하기를 누르면 현장에서 즉시 부활해요. 부활 직후 1.5초 동안은 피해를 받지 않습니다.</p><p>방벽은 아군이 통과할 수 있습니다. 기지 체력이 0이 되면 모두 패배합니다. 온라인에서는 도움말을 열어도 전투는 계속됩니다.</p><button id="got" class="wide gold">확인</button>')
  $('got').onclick=()=>modal.close()
 }
 $('how').onclick=$('help').onclick=guide
@@ -90,10 +91,42 @@ function changeName(){
 $('dice').onclick=changeName;changeName()
 const local=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch{}}
 if(local('woodName'))$('name').value=local('woodName')
+const tabId=randomKey()
+let lastSeatWrite=0
+function resumeTeamButton(){
+ const s=readSeat(),b=$('resumeTeam')
+ const entered=activeCode?$('code').value.trim().toUpperCase():''
+ b.hidden=!s||!!(entered&&s.code!==entered)
+ if(!b.hidden)b.textContent=s.name+' · '+s.team+'조 이어하기'
+}
+function rememberSeat(){
+ if(!room||!team||!me)return
+ lastSeatWrite=Date.now()
+ saveSeat(room,team,token,me.name,tabId,lastSeatWrite)
+}
+$('resumeTeam').onclick=()=>{
+ const s=readSeat()
+ if(!s){resumeTeamButton();$('error').textContent='복귀 시간이 지났어요. 코드로 참가하세요.';return}
+ $('name').value=s.name;$('code').value=s.code
+ connect('join',s.team,s.token,s.code,true)
+}
+$('code').addEventListener('input',resumeTeamButton)
+resumeTeamButton()
+setInterval(()=>{if(!m&&!busy)resumeTeamButton()},3000)
+window.addEventListener('storage',e=>{
+ if(e.key!==seatKey)return
+ const s=readSeat()
+ if(team&&s?.token===token&&s.code===room&&s.owner!==tabId){
+   // The new tab took over this character. Do not send a leave packet.
+   leave(false,false,true)
+   $('error').textContent='다른 탭에서 이 대원으로 이어서 플레이 중이에요.'
+ }
+ resumeTeamButton()
+})
 function showCode(on){
  activeCode=on;$('codeBox').hidden=!on;$('teach').hidden=$('solo').hidden=on;$('error').textContent=''
  $('join').innerHTML=group+(on?'방 참가하기':'코드로 참가')
- if(on)$('code').focus()
+ resumeTeamButton();if(on)$('code').focus()
 }
 $('cancelCode').onclick=()=>showCode(false)
 $('create').onclick=()=>connect('create')
@@ -108,21 +141,29 @@ $('resumeClass').onclick=()=>school.resume(local('lastClass'))
 function resumeButton(){$('resumeClass').hidden=!local('lastClass')}
 resumeButton()
 new MutationObserver(resumeButton).observe($('classroom'),{attributes:true,attributeFilter:['hidden']})
-async function connect(op,id=0,key='',targetCode=''){
+async function connect(op,id=0,key='',targetCode='',resume=false){
  if(busy)return '연결 중입니다'
  let code=targetCode||$('code').value.trim().toUpperCase(),name=$('name').value.trim()
  if(!name){$('error').textContent='닉네임을 입력해 주세요';return '닉네임을 입력해 주세요'}
  if(op==='join'&&!/^[A-Z2-9]{6}$/.test(code)){$('error').textContent='방 코드 여섯 자리를 확인하세요';return '방 코드를 확인하세요'}
- busy=true;sound();$('error').textContent='연결 중…'
- $('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=true
+ if(op==='join'&&!key&&!id){
+   const saved=readSeat(),tabTeam=Number(local('woodTeam'+code))
+   if(tabTeam&&local('woodKey'+code)){
+     key=local('woodKey'+code);id=tabTeam;resume=true
+   }else if(saved?.code===code&&saved.name===name){
+     key=saved.token;id=saved.team;resume=true
+   }
+ }
+ busy=true;sound();$('error').textContent=resume?'원래 조로 복귀 중…':'연결 중…'
+ $('resumeTeam').disabled=$('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=true
  token=key||(op==='join'&&local('woodKey'+code))||randomKey()
  try{
    const start=performance.now()
-   const r=await post({op,token,name,code,team:id})
+   const r=await post({op,token,name,code,team:id,resume})
    if(r.classroom){$('error').textContent='';school.open(code,token,false,r.classroom);return}
    if(!r.state){
      $('error').textContent=r.error||'잠시 후 다시 시도하세요'
-     if(r.gone){local('woodTeam'+code,'');local('woodKey'+code,r.kicked?token:'')}
+     if(r.gone){clearSeat(code,token);resumeTeamButton();local('woodTeam'+code,'');local('woodKey'+code,r.kicked?token:'')}
      return $('error').textContent
    }
    beginGame(r.code,r.state.team||0)
@@ -130,9 +171,11 @@ async function connect(op,id=0,key='',targetCode=''){
    local('woodKey'+room,token);local('woodName',name);local('woodTeam'+room,''+team)
    history.replaceState({},'',gameURL(room))
    $('error').textContent=''
-   accept(r);toast(op==='create'?'방 생성 완료 · 코드를 눌러 초대하세요':(team?team+'조에':'모둠에')+' 합류했어요')
+   accept(r)
+   if(team){local('woodName',me.name);$('name').value=me.name;rememberSeat()}
+   toast(resume?team+'조로 복귀했어요':op==='create'?'방 생성 완료 · 코드를 눌러 초대하세요':(team?team+'조에':'모둠에')+' 합류했어요')
  }catch{$('error').textContent='서버에 연결하지 못했어요. 다시 시도하세요.';return $('error').textContent}
- finally{busy=false;$('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=false}
+ finally{busy=false;$('resumeTeam').disabled=$('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=false}
 }
 function beginGame(code,id){
  raidTarget=0
@@ -150,7 +193,7 @@ function followTeam(r){
  beginGame(r.code,r.state.team)
  local('woodTeam'+room,String(team))
  packet=r.received||0
- accept(r)
+ accept(r);rememberSeat()
  toast('선생님이 '+old+'조에서 '+team+'조로 옮겼어요',3600)
 }
 function practice(){
@@ -208,7 +251,8 @@ function openArena(){
    request:order=>post({op:'arena',code:room,team,token,order})})
 }
 $('market').onclick=()=>!team&&!m.practice?goShopping():openArena()
-function leave(notify=true,kicked=false){
+function leave(notify=true,kicked=false,takenOver=false){
+ if(room&&team&&!takenOver)clearSeat(room,token)
  if(notify&&room)post({op:'leave',token,code:room,team}).catch(()=>{})
  if(room){local('woodKey'+room,kicked?token:'');local('woodTeam'+room,'')}
  epoch++;m=me=localHero=null;room='';team=0;flights=0;resetInput();pending=[];busy=false;buildMode='';point=cursor=remembered=null
@@ -289,6 +333,11 @@ function movement(dt){
  const moving=!!(x||y||goal)
  if(moving){
    walk(me,x,y,dt,goal)
+   if(goal?.rescue!=null){
+     const q=m.players.find(p=>p.id===goal.rescue)
+     if(!q?.revive)goal=null
+     else if(dist(q,me)<=rescueRange-5){goal=null;act('rescue',{player:q.id})}
+   }
    if(goal&&dist(me,goal)<(goal.site==null?2:15)){
      const i=goal.site;goal=null
      const s=i==null?null:siteAt(m,i)
@@ -334,6 +383,10 @@ function accept(r,sent,requestId){
  seq=Math.max(seq,me.ack);pending=pending.filter(a=>a.seq>me.ack)
  for(const a of pending)if(a.cmd==='weapon')me.weapon=a.weapon
  if(me.msgId&&me.msgId!==old?.msgId)toast(me.message,1150)
+ if(prev&&!me.revive){
+   const down=m.players.find(p=>p.revive&&prev.players.some(q=>q.id===p.id&&!q.revive))
+   if(down)toast(down.name+' 쓰러짐 · 가까이 가서 E로 구조',1800)
+ }
  if(team&&prev&&m.bank?.notice&&m.bank.notice!==prev.bank?.notice)toast(m.bank.notice)
  if(prev&&prev.round!==m.round){raidTarget=0;was=0;modal.close();modal.dataset.lock=''}
  if(prev?.phase!==m.phase){
@@ -373,7 +426,12 @@ async function sync(force=false){
    rtt=rtt ? .8*rtt+.2*elapsed : elapsed
    if(r.gone){leave(false,r.kicked);$('error').textContent=r.error;return}
    if(r.state?.team&&r.state.team!==team){followTeam(r);return}
-   if(r.state){rejected=0;if(!connected)toast('다시 연결됐어요');connected=true;accept(r,sent,requestId)}
+   if(r.state){
+     rejected=0
+     if(!connected)toast(team?team+'조로 다시 연결됐어요':'다시 연결됐어요')
+     connected=true;accept(r,sent,requestId)
+     if(team&&Date.now()-lastSeatWrite>=3000)rememberSeat()
+   }
  }catch{
    if(activeEpoch===epoch&&++rejected>=2&&connected&&performance.now()-lastUpdate>2300){
      connected=false;toast('서버에 다시 연결하는 중…')
@@ -433,6 +491,9 @@ function render(){
 }
 function currentFocus(){
  if(buildMode||me.revive||m.phase==='lobby')return -1
+ // Negative focus values below -1 identify incapacitated teammates.
+ const casualty=m.players.filter(p=>p.id!==me.id&&p.revive>0&&dist(me,p)<=rescueRange).sort((a,b)=>dist(me,a)-dist(me,b))[0]
+ if(casualty)return -2-casualty.id
  const s=siteAt(m,remembered)
  if(s&&within(s,me))return remembered
  return near(m,me,me,42)
@@ -443,12 +504,15 @@ function costIcons(arr,stock=m.stock){
 function renderActions(){
  $('homeBase').hidden=!!buildMode||dist(me)<85
  focus=currentFocus()
- selection=options(m,me,focus)
+ const casualty=focus<-1?m.players.find(p=>p.id===-2-focus):null
+ $('interact').classList.toggle('rescue',!!casualty)
+ selection=casualty?[{cmd:'rescue',name:safe(casualty.name)+' 구조하기',player:casualty.id,cost:[]}]:options(m,me,focus)
  html('interact',selection.map((o,j)=>'<button data-slot="'+j+'"><kbd>'+['E','R','F'][j]+'</kbd>'+o.name+costIcons(o.cost)+'</button>').join(''))
 }
 function use(j){
  const a=selection[j],id=focus
  if(!a){if(j===0)toast(m.phase==='lobby'?'게임 시작 후 채집할 수 있어요':'물자나 시설 가까이 이동하세요');return}
+ if(a.cmd==='rescue'){goal=null;act('rescue',{player:a.player});return}
  if(a.cmd==='visit')return visitShop()
  if(a.cmd==='remove'){
    const s=siteAt(m,id)
@@ -572,6 +636,14 @@ field.onpointerdown=e=>{
  }
  remembered=null
  let loc=coords(e.clientX,e.clientY),idx=near(m,me,loc,24)
+ if(e.button===0&&!me.revive){
+   const q=m.players.find(p=>p.revive>0&&Math.hypot(p.x-loc.x,p.y-12-loc.y)<19)
+   if(q){
+     if(dist(me,q)<=rescueRange){goal=null;act('rescue',{player:q.id})}
+     else{goal={x:q.x,y:q.y,rescue:q.id};sync(true)}
+     return
+   }
+ }
  if(e.button===2||m.enemies.some(en=>Math.hypot((en.sx??en.x)-loc.x,(en.sy??en.y)-14-loc.y)<(en.type>=7?40:en.type>=2?24:16))){
    if(me.revive||m.phase==='lobby')return
    fieldAttack=e.pointerId;field.setPointerCapture(e.pointerId)
@@ -631,7 +703,7 @@ stick.onlostpointercapture=()=>{joy={x:0,y:0};stick.firstElementChild.style.tran
 const query=new URLSearchParams(location.search)
 const urlCode=query.get('room')
 if(query.has('teacher')&&!school.resume(query.get('teacher')))toast('수업방을 만든 탭에서 관리할 수 있어요')
-if(urlCode){$('code').value=urlCode.slice(0,6);showCode(true);if(local('woodKey'+urlCode))connect('join',Number(local('woodTeam'+urlCode))||0);else $('name').focus()}
+if(urlCode){$('code').value=urlCode.slice(0,6);showCode(true);if(local('woodKey'+urlCode))connect('join');else $('name').focus()}
 // Inactive tabs do not receive animation frames. Keep their room membership until disconnected.
 setInterval(()=>{if(document.hidden&&m)sync()},2300)
 function catchUp(){
@@ -639,6 +711,12 @@ function catchUp(){
  lastSend=0;lastMeter=0;sync(true)
 }
 window.addEventListener('online',catchUp)
+window.addEventListener('pageshow',e=>{
+ if(!e.persisted)return
+ const seat=readSeat()
+ if(team&&seat?.token===token&&seat.owner!==tabId)leave(false,false,true)
+ else catchUp()
+})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInput();else catchUp()})
 window.addEventListener('offline',()=>{if(m&&!m.practice){connected=false;lastMeter=0;toast('인터넷 연결을 기다리고 있어요')}})
 let last=0,hasDrawn=false,soloRedraw=0
@@ -681,7 +759,7 @@ function loop(now){
    m.players.forEach((p,j)=>{
      let node=tags.children[j]||tags.appendChild(document.createElement('div'))
      let [x,y]=spot(p.sx,p.sy-39)
-     let text=(p.id===me.id?'▼ ':'')+p.name
+     let text=(p.id===me.id?'▼ ':'')+p.name+(p.revive?' · 구조 '+Math.ceil(p.revive)+'초':'')
      if(node.textContent!==text){node.className='tag';node.textContent=text}
      node.style.color=colors[p.id];node.style.left=x+'px';node.style.top=y+'px'
    })

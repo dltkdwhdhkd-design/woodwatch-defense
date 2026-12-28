@@ -3,7 +3,7 @@ import {packReply} from './public/wire.js'
 import {empty,hero,control,command,advance,DAY_ONE} from './public/sim.js'
 import {arenaRequest} from './arena.js'
 import {newBank,playing,roundReport} from './public/economy.js'
-import {studentId,studentRoom,assignments} from './roster.js'
+import {holdsSeat,expiredSeat,studentId,studentRoom,assignments} from './roster.js'
 import {maxTeams,legacyTeams,polar,dist,sites,templates} from './public/world.js'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const generate=(seoul=false)=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(x,i)=>{
@@ -15,7 +15,7 @@ const groupKey=(code,i)=>code+':'+String(i).padStart(2,'0')
 export const absent={error:'방이 없거나 만료됐어요. 코드를 확인하세요.',gone:true}
 export const denied={error:'이 수업방을 만든 교사만 관리할 수 있어요.'}
 export const finished=m=>m.phase==='won'||m.phase==='lost'
-export const activePlayers=(m,now)=>m.players.filter(p=>now-p.seen<25000)
+export const activePlayers=(m,now)=>m.players.filter(p=>holdsSeat(m,p,now))
 // Seat numbers can be reused immediately after leaving or changing teams.
 export function keepPlayers(m,keep){
  m.players=m.players.filter(keep)
@@ -209,7 +209,7 @@ async function overview(db,code,now,admin){
 export function teamCard(m,now,admin){
    const live=activePlayers(m,now)
    const item={id:m.team,count:live.length,phase:m.phase}
-   if(admin)Object.assign(item,{report:roundReport(m),names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??10,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
+   if(admin)Object.assign(item,{report:roundReport(m),names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??10,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id,reconnecting:now-p.seen>=6000})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
    return item
 }
 async function classRequest(db,data,code,token,now,meta,touched){
@@ -303,7 +303,8 @@ export async function request(db,data,now=Date.now(),hops=0){
      if(queued?.token===p.token&&queued.n>(p.packet||0))p.seen=Math.max(p.seen,queued.at)
      if(now-p.seen>1800)p.input={}
    }
-   keepPlayers(m,p=>now-p.seen<25000||p.token===token)
+   if(m.team&&(data.resume||op==='sync')&&m.players.some(p=>p.token===token&&!holdsSeat(m,p,now)))return expiredSeat
+   keepPlayers(m,p=>holdsSeat(m,p,now)||!m.team&&p.token===token)
    if(!m.team&&!m.players.some(p=>p.id===m.host&&now-p.seen<6000))m.host=m.players.find(p=>now-p.seen<6000)?.id??m.players[0]?.id??0
    const elapsed=Math.min(m.team?6:2,(now-row.touched)/1000)
    const phaseBefore=m.phase
@@ -314,6 +315,8 @@ export async function request(db,data,now=Date.now(),hops=0){
      const found=await studentRoom(db,code,token)
      if(found){
        const dest=JSON.parse(found.data)
+       if(dest.team===team)return expiredSeat
+       if((data.resume||op==='sync')&&!activePlayers(dest,now).some(q=>q.token===token))return expiredSeat
        if(op==='sync')return expose(dest,code,token,found.version,found.touched)
        if(hops>=3)return {busy:true}
        return request(db,{...data,team:dest.team},now,hops+1)
@@ -324,6 +327,7 @@ export async function request(db,data,now=Date.now(),hops=0){
      if(root&&blocked(JSON.parse(root.data),token))return removedReply
    }
    if(!p&&op==='join'){
+     if(data.resume)return expiredSeat
      if(m.team&&finished(m))return {error:'게임이 끝난 조입니다'}
      if(m.players.length>=4)return {error:'이미 네 명이 참여한 조입니다'}
      let id=[0,1,2,3].find(i=>!m.players.some(q=>q.id===i))
