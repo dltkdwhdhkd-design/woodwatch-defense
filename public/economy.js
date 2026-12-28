@@ -21,20 +21,54 @@ export function waveType(day,i){
 }
 export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day%5===0?[3]:[])]
 export const values=[2,3,6]
-export const raidLimit=12
-export const newBank=()=>({gold:30,offer:null,queue:[],sent:0,received:0,notice:'',orders:[]})
+export const raidLimit=12 // practice
+export const unlockDay=[2,3,4,6,5,5,4]
+export const raidCap=day=>day<2?0:Math.min(6,day)
+export const eliteCap=day=>day<4?0:day===4?1:2
+// Client quotes and server transactions use the same rules. The receiver's
+// allowance is shared across all attackers and lasts after enemies spawn.
+export function raidIssue(src,dst,type,n){
+ if(!dst)return '진행 중인 상대 조를 선택하세요.'
+ if(Math.min(src.day,dst.day)<2)return '첫날은 보호 기간이에요. 양쪽 모두 2일차부터 파견할 수 있어요.'
+ if(Math.min(src.day,dst.day)<unlockDay[type])return monsters[type]+' 파견은 양쪽 모두 '+unlockDay[type]+'일차부터 가능해요.'
+ if(src.sent+n>raidCap(src.day))return '우리 조의 오늘 파견 한도를 넘어요.'
+ if(dst.received+n>raidCap(dst.day))return '상대 조가 오늘 받을 수 있는 수를 넘어요.'
+ if(type===3){
+   if(dst.day%5===0)return '오크 왕이 자연 등장하는 밤에는 보낼 수 없어요.'
+   if(n>1||src.kingSent||dst.kingReceived)return '오크 왕은 하루에 한 조당 한 마리만 보내거나 받을 수 있어요.'
+ }
+ if(type>=2&&((src.eliteSent||0)+n>eliteCap(src.day)||(dst.eliteReceived||0)+n>eliteCap(dst.day)))
+   return '오크와 특수 적을 합친 하루 한도를 넘어요.'
+ return ''
+}
+// Smaller early income is shared by the whole classroom team.
+export function earnGold(m,source,value){
+ if(!m.team&&!m.practice)return
+ const b=m.bank,early=m.team&&m.day<=2
+ if(!early){b.gold+=value;return}
+ const first=m.day===1
+ if(source==='dawn'){b.gold+=first?4:6;return}
+ if(source==='chest'){b.gold+=first?2:3;return}
+ const key=source==='gather'?'harvestCount':'huntCount'
+ b[key]=(b[key]||0)+1
+ if(b[key]>=(first?3:2)){b.gold++;b[key]=0}
+}
+export const newBank=()=>({gold:10,offer:null,queue:[],sent:0,received:0,notice:'',orders:[]})
 export const playing=m=>m?.phase==='day'||m?.phase==='night'
 export const duration=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
 export function standings(teams){
- const ranked=teams.filter(g=>g.phase!=='lobby').sort((a,b)=>Math.floor(b.time)-Math.floor(a.time)||a.id-b.id)
+ const group=g=>g.phase==='won'?2:playing(g)?1:0
+ const ranked=teams.filter(g=>g.phase!=='lobby').sort((a,b)=>group(b)-group(a)||Math.floor(b.time)-Math.floor(a.time)||a.id-b.id)
  let rank=0
  return ranked.map((g,i)=>{
-   if(!i||Math.floor(g.time)!==Math.floor(ranked[i-1].time))rank=i+1
+   if(!i||group(g)!==group(ranked[i-1])||Math.floor(g.time)!==Math.floor(ranked[i-1].time))rank=i+1
    return {...g,rank}
  })
 }
 export function marketCard(m){
- return {id:m.team,phase:m.phase,time:m.survived||0,day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,offer:m.bank?.offer,received:m.bank?.received||0}
+ return {id:m.team,phase:m.phase,time:m.survived||0,day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,offer:m.bank?.offer,forfeit:m.forfeit,
+   eliteReceived:m.bank?.eliteReceived||0,kingReceived:!!m.bank?.kingReceived,
+   sent:m.bank?.sent||0,eliteSent:m.bank?.eliteSent||0,kingSent:!!m.bank?.kingSent,received:m.bank?.received||0}
 }
 export function deal(m,other,o){
  if(!playing(m))return '게임 진행 중에만 거래할 수 있어요.'
@@ -77,8 +111,16 @@ export function deal(m,other,o){
    }else{
      if(!Number.isInteger(type)||type<0||type>=fares.length||!qty(5))return '몬스터 등급과 수량을 확인하세요.'
      const amount=fares[type]*n
+     const issue=!solo&&raidIssue(marketCard(m),marketCard(other),type,n)
+     if(issue)return issue
      if(b.gold<amount)return '금화가 부족해요.'
-     if(b.sent+n>raidLimit||target.received+n>raidLimit)return '한 조가 하루에 보내거나 받을 수 있는 한도는 '+raidLimit+'마리예요.'
+     if(!solo){
+       if(type>=2){
+         b.eliteSent=(b.eliteSent||0)+n
+         target.eliteReceived=(target.eliteReceived||0)+n
+         if(type===3)b.kingSent=target.kingReceived=true
+       }
+     }else if(b.sent+n>raidLimit||target.received+n>raidLimit)return '한 조가 하루에 보내거나 받을 수 있는 한도는 '+raidLimit+'마리예요.'
      b.gold-=amount;b.sent+=n;target.received+=n
      for(let k=0;k<n;k++)target.queue.push({type,from:m.team||0})
      const desc=monsters[type]+' '+n+'마리'

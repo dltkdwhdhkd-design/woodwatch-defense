@@ -50,11 +50,11 @@ test('Seoul service supports a complete class and isolates instructor operations
    const offer=uid(),student=+b.name,buyer=+a.name
    await trade(student,1,{kind:'list',item:0,n:3,unit:2,id:offer})
    const bought=await trade(buyer,2,{kind:'buy',to:1,offer,id:uid()})
-   assert.equal(bought.gold,24)
-   const id=uid(),order={kind:'raid',to:2,type:1,n:2,id}
+   assert.equal(bought.gold,4)
+   const id=uid(),order={kind:'raid',to:2,type:0,n:2,id}
    const sent=await Promise.all([trade(student,1,order),trade(student,1,order)])
-   assert.equal(sent.filter(r=>r.error).length,1)
-   assert.equal((await call(0,'watch',2)).state.extra,2)
+   assert(sent.every(r=>r.error?.includes('첫날')))
+   assert.equal((await call(0,'watch',2)).state.extra,0)
    assert.equal((await call(student,'arena',1)).gold,16)
  }finally{
    assert((await call(0,'manage',0,{cmd:'close'})).closed)
@@ -82,7 +82,7 @@ test('moving a student clears their ping and a concurrent exit frees the destina
  }finally{await call('manage',0,{cmd:'close'})}
 })
 
-test('opposite raids and competing buyers commit only once and preserve team inventories',async()=>{
+test('protected-day raid attempts and competing buyers commit only once and preserve team inventories',async()=>{
  const keys=Array.from({length:4},uid)
  let code
  const ask=async(i,op,body={})=>{
@@ -101,10 +101,10 @@ test('opposite raids and competing buyers commit only once and preserve team inv
    const purchases=await Promise.all([2,3].map(i=>trade(i,'buy',1,{offer})))
    assert.equal(purchases.filter(r=>!!r.message).length,1)
    const raids=await Promise.all([1,2].map(i=>trade(i,'raid',3-i,{type:0,n:2})))
-   assert(raids.every(r=>r.message))
+   assert(raids.every(r=>r.error?.includes('첫날')))
    const states=await Promise.all([1,2,3].map(i=>ask(i,'arena')))
-   assert.equal(states.reduce((n,r)=>n+r.gold,0),70)
+   assert.equal(states.reduce((n,r)=>n+r.gold,0),30)
    assert.equal(states.reduce((n,r)=>n+r.stock[1],0),60)
-   assert.deepEqual(states[0].teams.map(t=>t.received),[2,2,0])
+   assert.deepEqual(states[0].teams.map(t=>t.received),[0,0,0])
  }finally{await ask(0,'manage',{cmd:'close'})}
 })

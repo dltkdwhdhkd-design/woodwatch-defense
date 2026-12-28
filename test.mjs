@@ -284,7 +284,9 @@ async function setupClass(students){
  let j=0
  for(const [team,n] of students.entries())for(let k=0;k<n;k++)assert((await call(++j,'join',team+1)).state)
  const trade=(i,team,kind,opts={})=>call(i,'arena',team,{order:{kind,id:crypto.randomUUID().replaceAll('-',''),...opts}})
- return {call,admin,trade,auth}
+ // Seed only the isolated in-memory test, without any gameplay shortcuts.
+ const day=(n,gold=30)=>db.prepare("UPDATE rooms SET data=json_set(data,'$.day',cast(? as integer),'$.bank.gold',cast(? as integer)) WHERE code LIKE ?").bind(n,gold,code+':%').run()
+ return {call,admin,trade,auth,day,db,code}
 }
 test('teacher shuffles evenly without losing students, old sessions follow including reload',async()=>{
  const {call,admin,auth}=await setupClass([4,4,0])
@@ -336,22 +338,25 @@ test('two bidders cannot buy the same bundle, cancel returns reserved goods',asy
  assert((await trade(1,1,'list',{item:0,n:3,unit:4})).error)
  await admin('start')
  assert((await trade(2,1,'raid',{to:2,n:1,type:0})).error)
- const sale=await trade(1,1,'list',{item:0,n:3,unit:4})
+ const sale=await trade(1,1,'list',{item:0,n:3,unit:3})
  assert.equal(sale.stock[0],37)
  const offer=sale.teams[0].offer.id
  const results=await Promise.all([2,3].map(i=>trade(i,i,'buy',{to:1,offer})))
  assert.equal(results.filter(r=>r.message).length,1)
  const current=await Promise.all([1,2,3].map(i=>call(i,'arena',i)))
- assert.equal(current[0].gold,42)
- assert.equal(current.reduce((s,a)=>s+a.gold,0),90)
+ assert.equal(current[0].gold,19)
+ assert.equal(current.reduce((s,a)=>s+a.gold,0),30)
  assert.equal(current.reduce((s,a)=>s+a.stock[0],0),120)
  const s=await trade(1,1,'list',{item:2,n:2,unit:19})
  assert((await trade(2,2,'buy',{to:1,offer:s.teams[0].offer.id})).error)
  assert.equal((await trade(1,1,'cancel',{offer:s.teams[0].offer.id})).stock[2],3)
 })
 test('raids spend exactly once, reject invalid orders and spawn only against the target',async()=>{
- const {call,admin,trade}=await setupClass([1,1])
+ const {call,admin,trade,day}=await setupClass([1,1])
  await admin('start')
+ assert.equal((await call(1,'arena',1)).gold,10)
+ assert.match((await trade(1,1,'raid',{to:2,type:0,n:1})).error,/첫날/)
+ day(3)
  for(const input of [{type:0,n:-1},{type:2,n:3},{type:0,n:6},{type:0,n:2.5},{type:8,n:1},{type:0,n:2,to:1}]){
    assert((await trade(1,1,'raid',{to:2,...input})).error)
  }
@@ -363,7 +368,7 @@ test('raids spend exactly once, reject invalid orders and spawn only against the
  assert.equal(m.bank.queue.length,3)
  assert.equal(m.bank.gold,30)
  assert.equal((await call(1,'sync',1)).state.bank.queue.length,0)
- m.players[0].input={};m.left=.05;advance(m,2)
+ m.players[0].input={};m.left=.05;advance(m,5)
  assert.equal(m.enemies.filter(e=>e.raid===1&&e.type===1).length,3)
 })
 test('solo day automatically ends, merchant and summons work, and survival continues after wave five',()=>{
@@ -723,8 +728,8 @@ test('forecast matches each special wave, including the boss and the three paid 
    assert.deepEqual(types,new Set(forecast(d)))
  }
  for(const type of [4,5,6]){
-   const {trade,admin,call}=await setupClass([1,1])
-   await admin('start')
+   const {trade,admin,call,day}=await setupClass([1,1])
+   await admin('start');day(5)
    assert.equal((await trade(1,1,'raid',{to:2,n:1,type})).gold,30-fares[type])
    const r=unpackReply(JSON.parse(JSON.stringify(packReply(await call(0,'watch',2)))))
    assert.equal(r.state.bank.queue[0].type,type)
@@ -849,4 +854,45 @@ test('an idle team crossing dusk commits the new phase before a teacher reads it
  const view=await call(0,'watch',1,{},42021)
  assert.equal(view.state.phase,'night')
  assert.equal(view.version,dusk.version)
+})
+
+import {earnGold,raidCap,unlockDay} from './public/economy.js'
+test('classroom income ramps up after protected days and practice keeps its own economy',()=>{
+ const a={...empty(),team:1}
+ assert.equal(a.bank.gold,10)
+ for(const [d,div,reward,dawn] of [[1,3,2,4],[2,2,3,6],[3,1,5,8]]){
+   a.day=d
+   for(const source of ['kill','gather']){
+     const before=a.bank.gold
+     for(let i=1;i<div;i++)earnGold(a,source,1)
+     assert.equal(a.bank.gold,before)
+     earnGold(a,source,1);assert.equal(a.bank.gold,before+1)
+   }
+   const before=a.bank.gold
+   earnGold(a,'chest',5);earnGold(a,'dawn',8)
+   assert.equal(a.bank.gold,before+reward+dawn)
+ }
+ assert.equal(newPractice('A').bank.gold,30)
+})
+test('both teams must unlock a unit and all senders share the recipient limit',async()=>{
+ const make=(day,team)=>{const m={...empty(),phase:'day',team,day};m.bank.gold=1000;return m}
+ const send=(a,b,type,n=1)=>deal(a,b,{kind:'raid',type,n,id:crypto.randomUUID().replaceAll('-','')})
+ for(const [type,day] of unlockDay.entries()){
+   const a=make(day,1),b=make(day-1,2)
+   assert(send(a,b,type));assert(send(b,a,type));assert.equal(a.bank.gold,1000)
+   b.day=day;assert.equal(send(a,b,type),'')
+ }
+ const dst=make(2,8)
+ assert.equal(send(make(5,1),dst,0,2),'')
+ assert(send(make(4,2),dst,0))
+ assert.equal(dst.bank.received,raidCap(2))
+ const boss=make(6,1)
+ assert.equal(send(make(6,2),boss,3),'')
+ assert(send(make(6,3),boss,3))
+ assert(send(make(10,4),make(10,5),3))
+ const {admin,trade,call,day}=await setupClass([1,1,1,1])
+ await admin('start');day(2,10)
+ const result=await Promise.all([1,2,3].map(i=>trade(i,i,'raid',{to:4,type:0,n:1})))
+ assert.equal(result.filter(r=>r.message).length,2)
+ assert.equal((await call(4,'sync',4)).state.bank.queue.length,2)
 })

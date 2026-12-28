@@ -1,5 +1,5 @@
 import {items} from './world.js'
-import {monsters,counters,fares,values,raidLimit,playing,standings,marketCard,deal,duration} from './economy.js'
+import {monsters,counters,fares,values,raidLimit,raidCap,eliteCap,raidIssue,unlockDay,playing,standings,marketCard,deal,duration} from './economy.js'
 
 export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back}){
  const $=id=>document.getElementById(id)
@@ -39,11 +39,19 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    const opponents=snapshot.teams.filter(t=>playing(t)&&t.id!==game.team)
    if(!solo&&!opponents.some(g=>g.id===target))target=opponents[0]?.id||0
    const dest=solo?me:opponents.find(t=>t.id===target)
-   return '<p>'+(solo?'내 기지에 몬스터를 불러 방어를 연습하세요. ':'낮에는 그날 밤에, 밤에는 바로 공격합니다. ')+'조마다 하루에 최대 '+raidLimit+'마리씩 보내고 받을 수 있어요.</p>'+
+   const out=solo?raidLimit:raidCap(me.day),incoming=solo?raidLimit:raidCap(dest?.day||1)
+   const info=solo?'내 기지에 몬스터를 불러 방어를 연습하세요.':me.day===1||dest?.day===1?
+     '첫날 보호 중 · 양쪽이 모두 2일차가 되면 슬라임부터 보낼 수 있어요.':
+     '낮에 보내면 그날 밤, 밤에 보내면 바로 합류해요. 받는 한도는 모든 공격 조가 공유해요.'
+   return '<p>'+info+'</p>'+
      (solo?'':opponents.length?'<label>상대 조<select id="opponent">'+opponents.map(g=>pick(g.id,g.id+'조 · '+g.day+'일차 · 기지 '+g.hp+'/'+g.max,g.id===target)).join('')+'</select></label>':'<p class="warn">상대할 다른 조가 아직 시작하지 않았어요.</p>')+
-     '<div class="grades">'+monsters.map((s,i)=>'<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'">'+symbol('unit'+i,36)+'<span>'+s+'</span>'+coin(fares[i])+'</button>').join('')+'</div>'+
+     '<div class="grades">'+monsters.map((s,i)=>{
+       const lock=!solo&&Math.min(me.day,dest?.day??me.day)<unlockDay[i]
+       return '<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'" '+(lock?'disabled':'')+'>'+symbol('unit'+i,36)+'<span>'+s+'</span>'+(lock?'<small>'+unlockDay[i]+'일차</small>':coin(fares[i]))+'</button>'
+     }).join('')+'</div>'+
      '<div class="raidHint">'+counters[grade]+'</div>'+
-     '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+raidLimit+(dest?' · 대상이 더 받을 수 있는 수 '+(raidLimit-dest.received)+'마리':'')+'</p>'
+     '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+out+(dest?' · 남은 수신 한도 '+Math.max(0,incoming-dest.received)+'마리':'')+'</p>'+
+     (!solo&&dest&&incoming>=4?'<p>상대 조가 더 받을 수 있는 오크·특수 적은 합계 '+Math.max(0,eliteCap(dest.day)-dest.eliteReceived)+'마리예요. 오크 왕은 하루 한 마리까지 가능해요.</p>':'')
  }
  function score(){
    const rows=standings(snapshot.teams)
@@ -59,13 +67,15 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    const ok=tab==='raid'?valid(count)&&count<=5:valid(qty)&&qty<=20&&(solo||valid(unit)&&unit<=99)
    tag.innerHTML=ok?'총 '+coin(amount):'수량 확인'
    const dest=snapshot.teams.find(g=>g.id===(solo?game.team:target))
+   const issue=tab!=='raid'?'':solo?(snapshot.sent+count>raidLimit?'오늘의 소환 한도를 넘어요.':''):
+     raidIssue(snapshot.teams.find(g=>g.id===game.team),dest,grade,count)
    $('purchaseIssue').textContent=!ok?'수량 또는 가격을 확인하세요.':tab==='raid'?
-     !dest?'':snapshot.gold<amount?'금화가 '+(amount-snapshot.gold)+'개 부족해요.':
-     snapshot.sent+count>raidLimit||dest.received+count>raidLimit?'오늘의 파견 한도를 초과했어요.':''
+     issue||(!dest?'':snapshot.gold<amount?'금화가 '+(amount-snapshot.gold)+'개 부족해요.':
+     '')
      :snapshot.stock[which]<qty?'창고에 판매할 물자가 부족해요.':solo&&snapshot.gold<amount?'구매할 금화가 부족해요.':''
    root.querySelectorAll('.bill button,.raidForm button').forEach(b=>{
      const kind=b.dataset.order
-     b.disabled=busy||!ok||(kind==='raid'?(!dest||snapshot.gold<amount||count+snapshot.sent>raidLimit||count+dest.received>raidLimit):kind==='buy'?snapshot.gold<amount:snapshot.stock[which]<qty)
+     b.disabled=busy||!ok||(kind==='raid'?(!dest||snapshot.gold<amount||!!issue):kind==='buy'?snapshot.gold<amount:snapshot.stock[which]<qty)
    })
  }
  function paint(){
@@ -126,7 +136,7 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
  }
  const ticker=setInterval(()=>{
    if(!current()){clearInterval(ticker);return}
-   if(tab==='score'&&!busy)update()
+   if((tab==='score'||tab==='raid'&&!solo&&document.activeElement?.tagName!=='INPUT'&&document.activeElement?.tagName!=='SELECT')&&!busy)update()
  },3000)
  update()
 }
