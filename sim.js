@@ -1,6 +1,6 @@
 import {edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
 import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
-import {newBank,waveType} from './economy.js'
+import {newBank,waveType,earnGold} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
 export const attacks=[
  {wind:.09,cool:.38,range:52,damage:52,halfArc:Math.PI/3},
@@ -69,7 +69,7 @@ function use(m,p,i,cmd){
    loot.forEach((v,k)=>{let part=Math.min(room,v);room-=part;p.bag[k]+=part;n+=part})
    b.ready=m.clock+(s.item===3?52:22)
    emit(m,'loot',s,p,n);p.gathered+=n
-   if(m.team||m.practice)m.bank.gold+=s.item===3?5:1
+   earnGold(m,s.item===3?'chest':'gather',s.item===3?5:1)
    note(p,(s.item===3?'보급품':['목재','돌','수정'][s.item])+' +'+n+(room===0?' · 기지로 복귀하세요':''))
    return
  }
@@ -181,7 +181,7 @@ function hurt(m,e,n){
  e.hp=Math.max(0,e.hp-Math.round(n));e.flash=.12
  if(!e.hp){
    m.kills++
-   if(m.team||m.practice)m.bank.gold+=[1,2,4,10,5,4,3][e.type]
+   earnGold(m,'kill',[1,2,4,10,5,4,3][e.type])
    // Every source of damage contributes, including thorns, fire and towers.
    if(m.kills%5===0){
      m.stock[0]+=2;m.stock[1]++
@@ -345,7 +345,7 @@ function step(m,dt){
  }
  if(inNight&&m.bank?.queue.length){
    m.raidWait=(m.raidWait||0)-dt
-   if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=.65}
+   if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=m.practice?.65:2.3}
  }
  const power=1+.22*(m.build[0].lv-1)
  for(let p of m.players){
@@ -396,7 +396,7 @@ function step(m,dt){
  m.enemies=m.enemies.filter(e=>e.hp)
  if(m.count===m.total&&!m.enemies.length&&!m.bank?.queue.length){
    if(m.day===5&&!m.team&&!m.practice){m.phase='won';return}
-   if(m.bank){m.bank.sent=0;m.bank.received=0;m.bank.gold+=8}
+   if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,eliteSent:0,eliteReceived:0,kingSent:false,kingReceived:false})}
    m.phase='day';m.day++;m.left=DAY_LATER
    for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
    m.stock[0]+=3;m.stock[1]+=2
@@ -410,7 +410,7 @@ export function advance(m,elapsed){
 // Solo runs use the same automatic day timer as shared rooms.
 export function newPractice(name){
  const m=empty()
- m.practice=true
+ m.practice=true;m.bank.gold=30
  m.players.push({...hero(0,name,'',0),online:true})
  command(m,m.players[0],{cmd:'start',seq:1})
  return m
