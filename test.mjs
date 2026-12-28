@@ -1048,3 +1048,49 @@ test('private sale can be declined, withdrawn or expire and cannot overspend',as
  assert.equal(deal(h,g,{id:token(1),kind:'propose',item:0,side:'sell',n:1,unit:1},100),'')
  assert.match(deal(g,h,{id:token(2),kind:'accept',offer:token(1)},90101),/만료/)
 })
+import {roundReport,record} from './public/economy.js'
+import {reportView} from './public/reports.js'
+test('reports count completed actions, actual recovery, damage without overkill and separate defensive kills',()=>{
+ const m=newPractice('<기지>'),p=m.players[0],doIt=orderFor(m,p)
+ doIt('place',{kind:'wall',x:0,y:80,side:0});doIt('place',{kind:'wall',x:0,y:80,side:0})
+ p.x=p.y=0;m.build[0].hp=540;doIt('mend',{site:0});doIt('mend',{site:0})
+ doIt('forge',{weapon:0,level:1})
+ const site=sites.findIndex(s=>s.item===1)
+ p.x=sites[site].x;p.y=sites[site].y;doIt('take',{site})
+ p.x=p.y=0;m.enemies=[dummy(1,28,0,21)]
+ doIt('attack',{aimX:1,aimY:0});advance(m,.45)
+ doIt('attack',{aimX:1,aimY:0});advance(m,.45)
+ assert.equal(roundReport(m),undefined)
+ m.kills+=2;m.phase='lost'
+ const report=roundReport(m),t=report.totals
+ assert.deepEqual([t.builds,t.repairs,t.healed,t.upgrades,t.gathered,t.stone,t.attacks,t.damage,t.kills,report.defenses],[1,1,60,1,10,10,2,21,1,2])
+ assert.deepEqual(report.mvps,['<기지>'])
+ assert(!reportView(report).includes('<기지>'))
+})
+test('support activities can earn MVP, misses cannot and equal contributions share the award',()=>{
+ const m=empty(),a=hero(0,'A','',0),b=hero(1,'B','',0)
+ m.players=[a,b];m.phase='won'
+ record(m,a,'attacks',700)
+ assert.deepEqual(roundReport(m).mvps,[])
+ record(m,b,'gathered',16);record(m,b,'builds');record(m,b,'healed',19)
+ record(m,a,'damage',100);record(m,a,'kills')
+ assert.deepEqual(roundReport(m).mvps,['B'])
+ record(m,a,'gathered',16)
+ assert.deepEqual(roundReport(m).mvps,['A','B'])
+})
+test('team results survive transfers, exits and wire transport, then clear on next game',async()=>{
+ const {admin,call}=await setupClass([2,1]);const b=await admin('start')
+ const student=b.classroom[0].members[0].id
+ await call(1,'sync',1,{actions:[{seq:1,cmd:'place',kind:'wall',side:0,x:0,y:80}]})
+ await admin('move',1,{student,to:2})
+ await call(2,'leave',1)
+ const board=(await call(0,'board')).classroom
+ assert.equal(board[0].report.totals.builds,1)
+ assert.equal(board[1].report.totals.builds,0)
+ assert.equal(board[0].report.mvps[0],'대원1')
+ const r=packReply(await call(1,'sync',2,{packet:2}))
+ assert(!JSON.stringify(r).includes(student))
+ assert.deepEqual(unpackReply(r).state.report,board[1].report)
+ assert.deepEqual((await call(3,'arena',2)).teams[0].report,board[0].report)
+ assert.equal((await admin('next')).classroom[0].report,undefined)
+})

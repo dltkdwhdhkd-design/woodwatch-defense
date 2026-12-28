@@ -1,6 +1,6 @@
 import {edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
 import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
-import {newBank,waveType,earnGold} from './economy.js'
+import {newBank,waveType,earnGold,record} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
 export const attacks=[
  {wind:.09,cool:.38,range:52,damage:52,halfArc:Math.PI/3},
@@ -28,11 +28,11 @@ function forge(m,p,a){
  if(!enough(m.stock,cost))return note(p,'창고에 물자가 부족해요')
  cost.forEach((n,i)=>m.stock[i]-=n)
  m.gear??=[1,1,1]
- m.gear[w]=lv+1
+ m.gear[w]=lv+1;record(m,p,'upgrades')
  emit(m,'forge',p)
  note(p,'공용 '+weapons[w]+' Lv.'+(lv+1)+' 강화 완료')
 }
-export const empty=()=>({bank:newBank(),gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
+export const empty=()=>({bank:newBank(),records:[],gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
 export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
@@ -46,7 +46,7 @@ function placeStructure(m,p,a){
  cost.forEach((n,i)=>m.stock[i]-=n)
  let hp=durability(s,1)
  m.pieces.push({...s,lv:1,hp,max:hp,id:m.nextId++})
- p.builds++;emit(m,'build',s)
+ record(m,p,'builds');p.builds++;emit(m,'build',s)
  note(p,model(s).name+' 설치 완료')
 }
 function use(m,p,i,cmd){
@@ -66,7 +66,13 @@ function use(m,p,i,cmd){
    let loot=(s.outer?[[12,0,0],[0,15,0],[0,0,5],[7,6,5]]:[[7,0,0],[0,10,0],[0,0,3],[6,5,3]])[s.item]
    if(s.item<3)loot[s.item]+=p.skills?.[5]||0
    let n=0
-   loot.forEach((v,k)=>{let part=Math.min(room,v);room-=part;p.bag[k]+=part;n+=part})
+   const row=record(m,p,'gathered',0)
+   loot.forEach((v,k)=>{
+     const part=Math.min(room,v)
+     room-=part;p.bag[k]+=part;n+=part
+     row[['wood','stone','gems'][k]]+=part
+   })
+   row.gathered+=n
    b.ready=m.clock+(s.item===3?52:s.item===1?14:22)
    emit(m,'loot',s,p,n);p.gathered+=n
    earnGold(m,s.item===3?'chest':'gather',s.item===3?5:1)
@@ -81,8 +87,12 @@ function use(m,p,i,cmd){
  }
  if(!enough(m.stock,opt.cost))return note(p,'기지 창고의 물자가 부족해요')
  opt.cost.forEach((n,k)=>m.stock[k]-=n)
- if(cmd==='mend')b.hp=Math.min(b.max,b.hp+(i===0?190:145)+35*(p.skills?.[4]||0))
- else{
+ if(cmd==='mend'){
+   const before=b.hp
+   b.hp=Math.min(b.max,b.hp+(i===0?190:145)+35*(p.skills?.[4]||0))
+   record(m,p,'repairs').healed+=b.hp-before
+ }else{
+   record(m,p,'upgrades')
    b.lv++
    if(i===0){b.max+=180;b.hp=Math.min(b.max,b.hp+250)}
    else b.hp=b.max=durability(s,b.lv)
@@ -229,9 +239,13 @@ function progressStrike(m,p,power){
  if(age>1.25){delete p.strike;return}
  if(s.done||age<weapon.wind)return
  if(!s.released){
-   s.released=true;s.x=p.x;s.y=p.y
+   record(m,p,'attacks');s.released=true;s.x=p.x;s.y=p.y
  }
- const hit=e=>{if(hurt(m,e,weapon.damage*power))p.kills++}
+ const hit=e=>{
+   const hp=e.hp,killed=hurt(m,e,weapon.damage*power)
+   const row=record(m,p,'damage',hp-e.hp)
+   if(killed){row.kills++;p.kills++}
+ }
  if(s.w===0){
    for(const e of m.enemies){
      const d=dist(s,e),dot=(e.x-s.x)*s.dx+(e.y-s.y)*s.dy

@@ -2,7 +2,7 @@ import {packReply} from './public/wire.js'
 // Class codes reserve one directory row plus one independently versioned game per team.
 import {empty,hero,control,command,advance,DAY_ONE} from './public/sim.js'
 import {arenaRequest} from './arena.js'
-import {newBank,playing} from './public/economy.js'
+import {newBank,playing,roundReport} from './public/economy.js'
 import {studentId,studentRoom,assignments} from './roster.js'
 import {polar,dist,sites,templates} from './public/world.js'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -24,9 +24,9 @@ export function keepPlayers(m,keep){
 export function expose(m,code,token,version,now){
  const self=m.players.find(p=>p.token===token)
  if(!self)return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
- const {inbox,...state}=m
- const players=m.players.map(({token,sid,seen,input,motionAt,credit,packet,queuedStrike,...p})=>({...p,online:now-seen<6000,moving:!!(input.x||input.y||input.goal)}))
- return {code,version,you:self.id,received:self.packet||0,stamp:now,state:{...state,players}}
+ const {inbox,records,...state}=m
+ const players=m.players.map(({token,sid,actor,seen,input,motionAt,credit,packet,queuedStrike,...p})=>({...p,online:now-seen<6000,moving:!!(input.x||input.y||input.goal)}))
+ return {code,version,you:self.id,received:self.packet||0,stamp:now,state:{...state,players,report:roundReport(m)}}
 }
 const loadRow=(db,key)=>db.prepare('SELECT version,touched,data FROM rooms WHERE code=?').bind(key).first()
 async function writeRow(db,key,version,m,now){
@@ -209,7 +209,7 @@ async function overview(db,code,now,admin){
 export function teamCard(m,now,admin){
    const live=activePlayers(m,now)
    const item={id:m.team,count:live.length,phase:m.phase}
-   if(admin)Object.assign(item,{names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??10,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
+   if(admin)Object.assign(item,{report:roundReport(m),names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??10,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
    return item
 }
 async function classRequest(db,data,code,token,now,meta,touched){

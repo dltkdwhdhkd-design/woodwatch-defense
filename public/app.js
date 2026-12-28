@@ -1,3 +1,4 @@
+import {reportView} from './reports.js'
 import {workshop} from './workshop.js'
 import {specialty,monsters} from './economy.js'
 import {edgeX,edgeY,gearLevel,skillCap,spent} from './world.js'
@@ -5,7 +6,7 @@ import {tactics} from './tactics.js'
 import {cadence,trackMotion} from './motion.js'
 import {gameURL,post,inSeoul} from './network.js'
 import {newPractice,command,advance,look,attacks} from './sim.js'
-import {duration} from './economy.js'
+import {duration,roundReport} from './economy.js'
 import {showArena} from './arena-ui.js'
 import {classroomUI} from './classroom.js'
 import {draw,coords,spot,glyph,symbol} from './art.js'
@@ -198,7 +199,7 @@ function results(){
  const won=m.phase==='won'
  const title=won?(team?team+'조 최후 생존!':'방어 성공!'):m.forfeit?'전원 퇴장':'기지 함락'
  const award=m.champion?'<div class="champion">'+symbol('crest',43)+'<strong>'+m.champion+'조 우승</strong></div>':''
- panel(title,award+'<p>'+m.day+'일차 · '+(team?'생존 '+duration(m.survived)+' · ':'')+'처치 '+m.kills+' · 남은 체력 '+m.build[0].hp+'</p>'+m.players.map(p=>'<div style="margin:12px 0"><strong style="color:'+colors[p.id]+'">'+safe(p.name)+'</strong><br>채집 '+p.gathered+'개 · 건설/정비 '+p.builds+'회 · 처치 '+p.kills+'</div>').join('')+'<div class="actions"><button class="plain" id="exit">나가기</button>'+(m.practice?'<button class="gold" id="retrySolo">다시 연습</button>':host()?'<button class="gold" id="again">다시 준비</button>':(team?'<button class="gold" id="rankings">생존 순위</button>':'방장의 재시작 대기 중'))+'</div>',true)
+ panel(title,award+'<p>'+m.day+'일차 · '+(team?'생존 '+duration(m.survived)+' · ':'')+'처치 '+m.kills+' · 남은 체력 '+m.build[0].hp+'</p>'+reportView(m.report||roundReport(m),team?team+'조 기록':'방어 기록')+'<div class="actions"><button class="plain" id="exit">나가기</button>'+(m.practice?'<button class="gold" id="retrySolo">다시 연습</button>':host()?'<button class="gold" id="again">다시 준비</button>':(team?'<button class="gold" id="rankings">조별 결과</button>':'방장의 재시작 대기 중'))+'</div>',true)
  $('exit').onclick=()=>leave();if($('again'))$('again').onclick=()=>act('again')
  if($('retrySolo'))$('retrySolo').onclick=practice
  if($('rankings'))$('rankings').onclick=openArena

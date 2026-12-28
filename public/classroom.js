@@ -1,3 +1,4 @@
+import {reportView} from './reports.js'
 import {gameURL,inSeoul} from './network.js'
 import {watchClass} from './spectate.js'
 import {duration,standings} from './economy.js'
@@ -74,7 +75,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    const bottom=admin?
      '<div id="removedList"></div><div class="row adminFoot"><span>학생이 있는 대기 조만 시작됩니다. 교사 탭을 유지하세요.</span><button id="finishClass">수업 종료</button></div>':
      '<button class="plain" id="backToCode">돌아가기</button>'
-   show(admin?'수업 관리':'모둠 선택',top+'<div id="classError" class="error" role="status"></div><div id="groups" class="'+(admin?'adminGrid':'studentGrid')+'"></div>'+bottom)
+   show(admin?'수업 관리':'모둠 선택',top+(admin?'<div id="classReports"></div>':'')+'<div id="classError" class="error" role="status"></div><div id="groups" class="'+(admin?'adminGrid':'studentGrid')+'"></div>'+bottom)
    if(admin){
      $('closeSchool').title='관리 화면 닫기 · 수업은 유지됩니다'
      $('showQR').onclick=async()=>{
@@ -204,6 +205,12 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      $('allStart').dataset.cmd=ended?'next':'start'
      $('allStart').textContent=ended?'다음 경기 준비':'전체 시작'
      $('allStart').disabled=saving||(!ended&&!groups.some(startable))
+     const reports=$('classReports')
+     const cards=ranking.filter(g=>g.report).map(g=>reportView(g.report,g.rank+'위 · '+g.id+'조',true)).join('')
+     if(reports.last!==cards){
+       reports.last=cards
+       reports.innerHTML=cards?'<h3>조별 경기 결과</h3><div class="reportsGrid">'+cards+'</div>':''
+     }
      const list=$('removedList'),entries=removed.map(p=>'<div class="kickRow"><span>'+p.team+'조 · '+safe(p.name)+'</span><button class="mini" data-allow="'+p.id+'">재입장 허용</button></div>').join('')
      if(list.last!==entries){list.last=entries;list.innerHTML=entries?'<h3>추방한 학생</h3>'+entries:''}
    }

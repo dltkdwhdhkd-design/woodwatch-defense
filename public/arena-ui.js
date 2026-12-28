@@ -1,3 +1,4 @@
+import {reportView} from './reports.js'
 import {items} from './world.js'
 import {monsters,counters,fares,values,raidLimit,raidCap,eliteCap,raidIssue,unlockDay,playing,standings,marketCard,deal,duration} from './economy.js'
 
@@ -84,7 +85,7 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    const winner=rows.find(g=>g.phase==='won')
    return (winner?'<div class="champion">'+symbol('crest',40)+'<strong>'+winner.id+'조 우승</strong></div>':
      '<p>'+(playingNow?'마지막 한 조가 남으면 승리합니다.':'경기가 종료되었습니다.')+' 탈락한 조는 생존 시간으로 순위를 정해요.</p>')+
-     rows.map(g=>'<div class="scoreRow '+(g.id===game.team?'myTeam':'')+'"><b>'+g.rank+'위</b><strong>'+g.id+'조</strong><span>'+g.day+'일차 '+(playing(g)?g.phase==='day'?'낮':'밤':g.phase==='won'?'우승':g.forfeit?'퇴장':'탈락')+'</span><b>'+duration(g.time)+'</b></div>').join('')
+     rows.map(g=>'<div class="scoreRow '+(g.id===game.team?'myTeam':'')+'"><b>'+g.rank+'위</b><strong>'+g.id+'조</strong><span>'+g.day+'일차 '+(playing(g)?g.phase==='day'?'낮':'밤':g.phase==='won'?'우승':g.forfeit?'퇴장':'탈락')+'</span><b>'+duration(g.time)+'</b></div>'+reportView(g.report,g.id+'조',true)).join('')
  }
  function quote(){
    const tag=$('quote')
@@ -131,7 +132,9 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    if(content!==lastContent){
      const key=products.contains(focus)&&['target','grade'].find(k=>focus.dataset[k]!=null)
      const y=modal.scrollTop
+     const opened=[...products.querySelectorAll('details[open]')].map(d=>d.querySelector('summary').textContent)
      products.innerHTML=content;lastContent=content
+     if(opened.length)for(const d of products.querySelectorAll('details'))if(opened.includes(d.querySelector('summary').textContent))d.open=true
      if($('quote'))products.insertAdjacentHTML('beforeend','<p class="purchaseIssue" id="purchaseIssue"></p>')
      if(key)products.querySelector('[data-'+key+'="'+focus.dataset[key]+'"]')?.focus({preventScroll:true})
      modal.scrollTop=y

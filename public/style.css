@@ -679,3 +679,28 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 .privateDeal .cash{display:inline-flex;vertical-align:middle}
 #arena nav button{white-space:nowrap}
 @media(max-width:450px){#arena nav{gap:3px}#arena nav button{font-size:12px;padding:9px 1px}}
+#modal:has(.reportCard){width:min(95vw,608px)}
+.reportsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),1fr));align-items:start;gap:10px;margin-bottom:15px}
+#classReports h3{margin:12px 0;color:#ffdc86}
+.reportCard{min-width:0;border:2px solid #4a6483;background:#14233b;border-radius:10px;padding:12px;margin:9px 0;font-size:14px;text-align:left;color:#dce9ff}
+.reportsGrid .reportCard{margin:0}
+.reportCard summary{cursor:pointer}
+.reportCard>summary{list-style:none}
+.reportCard>summary small{display:block;margin-top:8px;text-align:center;color:#b2dcff}
+.reportCard>summary small:before{content:'▸ '}
+.reportCard[open]>summary small{display:none}
+.awardTitle{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.awardTitle b{color:#ffe17e;overflow-wrap:anywhere}
+.awardTitle strong{color:#bce9ff}
+.teamStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.teamStats span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 8px;border-radius:5px;background:#243956;font-size:13px}
+.teamStats b{color:#fff;font-size:16px}
+.reportTable{overflow:auto}
+.reportCard table{border-collapse:collapse;text-align:right;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.reportCard th,.reportCard td{padding:6px 4px;white-space:nowrap;border-bottom:1px solid #334a69}
+.reportCard thead th{color:#aac4df}
+.reportCard tr th:first-child{white-space:normal;overflow-wrap:anywhere;text-align:left;min-width:45px;max-width:125px}
+.materials,.reportInfo{font-size:13px;color:#b9cce8;line-height:1.65;margin-top:9px}
+.reportInfo summary{color:#99eccc}
+.reportInfo div{margin-top:6px}
+@media(max-width:480px){.reportCard{padding:8px}.reportCard th,.reportCard td{padding:5px 2px;font-size:11px}.teamStats span{padding:4px;font-size:12px}.teamStats b{font-size:13px}#modal:has(.reportCard){padding:17px 12px}}
