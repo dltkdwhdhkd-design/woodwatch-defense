@@ -1,4 +1,5 @@
-import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,price,title,buildError,boxDistance,siteAt,within,refund,SPEED} from './world.js'
+import {edgeX,edgeY,entry,enemySpeed} from './world.js'
+import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,siteAt,within,refund,SPEED} from './world.js'
 import {newBank} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
 export const attacks=[
@@ -12,16 +13,16 @@ export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
 const note=(p,msg)=>{p.message=msg;p.msgId=(p.msgId||0)+1}
 function placeStructure(m,p,a){
- const s={kind:a.kind,side:a.kind==='tower'?0:a.side,x:a.x,y:a.y}
+ const s={kind:a.kind,variant:a.variant===undefined?0:a.variant,side:a.kind==='tower'?0:a.side,x:a.x,y:a.y}
  const failure=buildError(m,s)
  if(failure)return note(p,failure)
- const cost=price[s.kind]
+ const cost=model(s).cost
  if(!enough(m.stock,cost))return note(p,'창고에 물자가 부족해요')
  cost.forEach((n,i)=>m.stock[i]-=n)
- let hp=s.kind==='wall'?150:170
+ let hp=durability(s,1)
  m.pieces.push({...s,lv:1,hp,max:hp,id:m.nextId++})
  p.builds++;emit(m,'build',s)
- note(p,title[s.kind]+' 설치 완료')
+ note(p,model(s).name+' 설치 완료')
 }
 function use(m,p,i,cmd){
  const s=siteAt(m,i),b=m.build[i]||s
@@ -31,13 +32,13 @@ function use(m,p,i,cmd){
  if(cmd==='remove'){
    refund(s).forEach((n,k)=>m.stock[k]+=n)
    m.pieces=m.pieces.filter(b=>b.id!==i)
-   emit(m,'build',s);note(p,title[s.kind]+' 철거 완료');return
+   emit(m,'build',s);note(p,model(s).name+' 철거 완료');return
  }
  if(cmd==='take'){
    if(b.ready>m.clock)return note(p,'다른 대원이 먼저 채집했어요')
    let room=18-bagSize(p)
    if(room<=0)return note(p,'배낭이 가득 찼어요. 기지에 보관하세요')
-   let loot=[[7,0,0],[0,6,0],[0,0,3],[6,5,3]][s.item]
+   let loot=(s.outer?[[12,0,0],[0,10,0],[0,0,5],[7,6,5]]:[[7,0,0],[0,6,0],[0,0,3],[6,5,3]])[s.item]
    let n=0
    loot.forEach((v,k)=>{let part=Math.min(room,v);room-=part;p.bag[k]+=part;n+=part})
    b.ready=m.clock+(s.item===3?52:22)
@@ -58,14 +59,14 @@ function use(m,p,i,cmd){
  else{
    b.lv++
    if(i===0){b.max+=180;b.hp=Math.min(b.max,b.hp+250)}
-   else b.hp=b.max=s.kind==='wall'?150+(b.lv-1)*155:120+b.lv*50
+   else b.hp=b.max=durability(s,b.lv)
  }
  p.builds++;emit(m,'build',s)
  note(p,opt.name+' 완료')
 }
 function night(m){
  m.phase='night';m.count=0;m.delay=.7;m.left=0
- m.total=6+m.day*4+m.players.length*(m.day+1)
+ m.total=7+m.day*5+m.players.length*(m.day+1)+Math.ceil(m.players.length/2)
  m.party=m.players.length
 }
 // A click fixes the direction for this swing, even if the player turns later.
@@ -92,7 +93,7 @@ export function command(m,p,a){
      m.pings??=[]
      if(m.pings.some(sig=>sig.id===p.id&&m.clock-sig.t<1.5))return
      m.pings=m.pings.filter(sig=>sig.id!==p.id)
-     m.pings.push({id:p.id,t:m.clock,x:Math.round(cap(a.x,-375,375)),y:Math.round(cap(a.y,-276,276))})
+     m.pings.push({id:p.id,t:m.clock,x:Math.round(cap(a.x,-edgeX,edgeX)),y:Math.round(cap(a.y,-edgeY,edgeY))})
    }else if(a.cmd==='attack'){
      if(p.cool>1e-6)return
      look(p,a.aimX,a.aimY)
@@ -113,7 +114,7 @@ export function control(p,input={},now=0){
    const d=dist(track,p)
    if(!p.revive&&track.life===(p.life||0)){
      const f=Math.min(1,budget/Math.max(.001,d))
-     p.x=cap(p.x+(track.x-p.x)*f,-375,375);p.y=cap(p.y+(track.y-p.y)*f,-276,276)
+     p.x=cap(p.x+(track.x-p.x)*f,-edgeX,edgeX);p.y=cap(p.y+(track.y-p.y)*f,-edgeY,edgeY)
 
    }
    p.credit=Math.min(50,Math.max(0,budget-d));p.motionAt=now
@@ -121,15 +122,15 @@ export function control(p,input={},now=0){
    return
  }
  const goal=Number.isFinite(input?.goal?.x)&&Number.isFinite(input.goal.y)?
-   {x:cap(input.goal.x,-375,375),y:cap(input.goal.y,-276,276),site:input.goal.site==null?null:1}:null
+   {x:cap(input.goal.x,-edgeX,edgeX),y:cap(input.goal.y,-edgeY,edgeY),site:input.goal.site==null?null:1}:null
  p.input={goal,x:num(input?.x),y:num(input?.y)}
 }
 function enemy(m,raider){
  let i=raider?m.total+m.bank.queue.length:m.count++,sides=nightly[Math.min(4,m.day-1)]
  let side=sides[(i+Math.floor(i/7))%sides.length],lane=(i+Math.floor(i/3))%3
- let type=raider?.type??(m.day%5===0&&i===4?3:m.day>=2&&i%5===3?2:i%3===0?0:1)
- let hp=Math.round(([28,41,92,650][type]+(m.day-1)*11)*(1+.18*(m.party-1)))
- let pt=polar(side,(lane-1)*114+(i*29%59)-29,side%2?382:292)
+ let type=raider?.type??(m.day%5===0&&i===4?3:m.day>=2&&i%4===3?2:i%3===0?0:1)
+ let hp=Math.round(([28,41,92,650][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
+ let pt=polar(side,(lane-1)*242+(i*41%105)-52,entry(side))
  m.enemies.push({...pt,raid:raider?.from,id:++m.serial,type,side,lane,hp,max:hp,cd:0,frost:0})
 }
 function hurt(m,e,n){
@@ -146,6 +147,24 @@ function towerTarget(m,p,r){
    if(e.hp&&d<=best){best=d;target=e}
  }
  return target
+}
+function volley(m,b,e,power){
+ const lv=b.lv,kind=b.variant
+ emit(m,['tower','ice','fire'][kind||0],b,e)
+ b.cd=model(b).delay
+ if(!kind)return hurt(m,e,(10+7*lv)*power)
+ hurt(m,e,(kind===1?5+4*lv:9+6*lv)*power)
+ // A new hit refreshes duration. It cannot postpone a tick, stack the
+ // same slow or replace a stronger fire with a weaker one.
+ for(const victim of m.enemies){
+   if(!victim.hp||dist(e,victim)>34+lv*4)continue
+   if(kind===1)victim.frost=2
+   else{
+     if(!victim.burnTicks)victim.fireWait=.5
+     victim.burnTicks=4
+     victim.burnPower=Math.max(victim.burnPower||0,Math.round((3+2*lv)*power))
+   }
+ }
 }
 function progressStrike(m,p,power){
  const s=p.strike
@@ -196,7 +215,7 @@ function step(m,dt){
  }
  if(inNight&&m.count<m.total){
    m.delay-=dt
-   if(m.delay<=0){enemy(m);m.delay=Math.max(.39,1.06-.082*m.day-.08*(m.party-1))}
+   if(m.delay<=0){enemy(m);m.delay=Math.max(.32,.96-.085*m.day-.08*(m.party-1))}
  }
  if(inNight&&m.bank?.queue.length){
    m.raidWait=(m.raidWait||0)-dt
@@ -222,12 +241,23 @@ function step(m,dt){
    const s=b
    b.cd=Math.max(0,(b.cd||0)-dt)
    if(!b.cd){
-     let e=towerTarget(m,s,124+12*b.lv)
-     if(e){emit(m,'tower',s,e);hurt(m,e,(10+7*b.lv)*power);b.cd=.72}
+     const e=towerTarget(m,s,towerRange(b))
+     if(e)volley(m,b,e,power)
    }
  }
  for(let e of m.enemies){
    if(!e.hp)continue
+   if(e.burnTicks){
+     e.fireWait-=dt
+     if(e.fireWait<=1e-8){
+       e.fireWait+=.5
+       e.burnTicks--
+       if(hurt(m,e,e.burnPower))continue
+       if(!e.burnTicks)e.burnPower=0
+     }
+   }
+   const pace=enemySpeed(e,m.day)
+   if(e.frost)e.frost=Math.max(0,e.frost-dt)
    e.cd=Math.max(0,e.cd-dt);e.flash=Math.max(0,(e.flash||0)-dt)
    // Test actual footprints on the route to the keep, including rotated walls.
    // Each sub-step is shorter than the thinnest obstacle.
@@ -241,11 +271,15 @@ function step(m,dt){
      }
    }
    if(!blocked){
-     let f=Math.min(1,dt*([34,44,25,22][e.type]+m.day*1.8)/dist(e,anchor))
+     let f=Math.min(1,dt*pace/dist(e,anchor))
      e.x+=(anchor.x-e.x)*f;e.y+=(anchor.y-e.y)*f
    }else if(!e.cd){
      e.cd=e.type===3?1.5:1.1
      let dmg=Math.round(([8,12,21,46][e.type]+m.day*2)*(hero ? .64:1))
+     if(obj.kind==='wall'&&obj.variant===1)dmg=Math.max(1,dmg-(3+2*obj.lv))
+     if(obj.kind==='wall'&&obj.variant===2){
+       emit(m,'thorn',obj,e);hurt(m,e,6+8*obj.lv)
+     }
      obj.hp=Math.max(0,obj.hp-dmg)
      emit(m,'hit',e,target,dmg)
      if(hero){hero.hit=.18;if(!hero.hp)hero.revive=4}

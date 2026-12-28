@@ -18,10 +18,39 @@ const groups=[
  [[-247,146],[307,-64],[19,-246],[122,251],[-315,-181]]
 ]
 groups.forEach((group,i)=>group.forEach(([x,y])=>sites.push({kind:'node',x,y,item:i})))
+// Append outlying nodes so old resource IDs survive an update. Watchtowers
+// and player weapons retain their original scale on the expanded map.
+export const edgeX=750,edgeY=552
+export const terrainWidth=1920,terrainHeight=1536
+export const entry=side=>side%2?edgeX+12:edgeY+16
+export const enemySpeed=(e,day)=>([34,44,25,22][e.type]+day*1.8)*(dist(e)>270?2.65:1.14)*slowFactor(e)
+for(const x of [-1,1])for(const y of [-1,1]){
+ const sector=(x+1)+(y+1)/2
+ const nodes=[[68,362],[196,329],[338,365],[465,315],[617,393],[690,265],[531,182],
+   [418,96],[659,76],[307,488],[476,456],[139,476],[715,502],[583,503],[574,44],[385,221]]
+ nodes.forEach(([a,b],i)=>sites.push({kind:'node',x:x*(a+sector*6),y:y*(b-sector*8),
+   item:i===4||i===11?3:[0,1,0,2,1,2,0][(i+sector)%7],outer:true}))
+}
 export const templates=()=>sites.map(s=>s.kind==='node'?{ready:0}:{lv:1,hp:600,max:600})
 export const bagSize=p=>p.bag.reduce((a,b)=>a+b,0)
 export const enough=(stock,price)=>price.every((c,i)=>c<=stock[i])
-export const price={wall:[3,1,0],tower:[8,4,1]}
+// The first model is also the default for structures saved before variants.
+export const defenses={
+ wall:[
+   {name:'나무벽',cost:[3,1,0],hp:150,gain:155,tip:'저비용 · 150 HP'},
+   {name:'돌벽',cost:[2,6,0],hp:360,gain:210,tip:'피해 5 감소'},
+   {name:'가시나무벽',cost:[6,2,0],hp:190,gain:120,tip:'반격 14 피해'}
+ ],
+ tower:[
+   {name:'화살탑',cost:[8,4,1],hp:170,gain:50,range:136,delay:.72,tip:'빠른 단일 공격'},
+   {name:'서리 화살탑',cost:[7,5,1],hp:150,gain:50,range:124,delay:1.3,tip:'주변 45% 둔화'},
+   {name:'불화살탑',cost:[11,4,2],hp:150,gain:50,range:116,delay:1.45,tip:'주변 2초 화상'}
+ ]
+}
+export const model=s=>defenses[s.kind][s.variant??0]
+export const durability=(s,lv)=>model(s).hp+model(s).gain*(lv-1)
+export const towerRange=s=>model(s).range+12*((s.lv||1)-1)
+export const slowFactor=e=>e.frost>0?(e.type===3?.78:.55):1
 export const title={wall:'방벽',tower:'화살탑'}
 export const SPEED=150
 export const siteAt=(m,i)=>sites[i]||m.pieces.find(s=>s.id===i)
@@ -38,8 +67,9 @@ export function within(s,p){
 // Rendering and validation use the same world coordinates. No fixed pads.
 export function buildError(m,s,ignore=0){
  if(!s||!['wall','tower'].includes(s.kind)||![0,1].includes(s.side)||![s.x,s.y].every(Number.isInteger))return '위치를 선택하세요'
+ if(s.variant!==undefined&&(!Number.isInteger(s.variant)||!model(s)))return '종류를 다시 선택하세요'
  const [x,y]=size(s)
- if(Math.abs(s.x)+x>376||Math.abs(s.y)+y>276)return '지도 안에 설치하세요'
+ if(Math.abs(s.x)+x>edgeX||Math.abs(s.y)+y>edgeY)return '지도 안에 설치하세요'
  if(Math.abs(s.x)<x+36&&Math.abs(s.y)<y+27)return '중앙 성과 겹쳐요'
  if(sites.some(q=>q.kind==='node'&&boxDistance(s,q)<11))return '채집 장소와 겹쳐요'
  for(const b of m.pieces){
@@ -50,8 +80,8 @@ export function buildError(m,s,ignore=0){
  if(m.enemies.some(e=>e.hp>0&&boxDistance(s,e)<10))return '적이 지나가는 중이에요'
  return ''
 }
-export function placement(m,kind,side,x,y){
- const s={kind,side:kind==='wall'?side:0,x:Math.round(x),y:Math.round(y)}
+export function placement(m,kind,side,x,y,variant=0){
+ const s={kind,variant,side:kind==='wall'?side:0,x:Math.round(x),y:Math.round(y)}
  if(kind==='wall'){
   // Soft snapping only near existing ends. Empty ground remains continuous.
   let gap=10,closest
@@ -88,7 +118,7 @@ export function near(m,p,at=p,r=37){
 }
 export const upgrade=(kind,l)=>kind==='wall'?[3*l,4*l,l-1]:[6*l,4*l,2*l]
 export function refund(s){
- const c=[...price[s.kind]]
+ const c=[...model(s).cost]
  for(let l=1;l<s.lv;l++)upgrade(s.kind,l).forEach((n,i)=>c[i]+=n)
  return c.map(n=>Math.floor(n*s.hp/s.max))
 }
@@ -104,7 +134,7 @@ export function options(m,p,i){
    if(l<4)add('기지 강화',[7+4*l,5+3*l,2*l],'improve')
    if(b.hp<b.max)add('기지 수리',[3,2,0],'mend')
  }else{
-   if(l<3)add(title[s.kind]+' 강화',upgrade(s.kind,l),'improve')
+   if(l<3)add(model(s).name+' 강화',upgrade(s.kind,l),'improve')
    if(b.hp<b.max)add('수리',[2,1,0],'mend')
    if(m.phase==='day')add('철거',[],'remove')
  }
@@ -118,5 +148,5 @@ export function walk(p,dx,dy,dt,goal){
    dx=goal.x-p.x;dy=goal.y-p.y
  }
  if(dx*f)p.face=Math.sign(dx)
- p.x=cap(p.x+dx*f,-375,375);p.y=cap(p.y+dy*f,-276,276)
+ p.x=cap(p.x+dx*f,-edgeX,edgeX);p.y=cap(p.y+dy*f,-edgeY,edgeY)
 }

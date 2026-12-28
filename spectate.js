@@ -1,7 +1,7 @@
 import {trackMotion} from './motion.js'
 import {draw,spot,symbol} from './art.js'
 import {duration,playing} from './economy.js'
-import {colors,weapons,cap} from './world.js'
+import {colors,weapons,cap,defenses} from './world.js'
 
 // The spectator never joins a team or runs its simulation. Frames between
 // read-only snapshots interpolate positions and animate the last known events.
@@ -44,6 +44,10 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
  }
  function updatePanel(){
    const m=game,base=m.build[0],walls=m.pieces.filter(s=>s.kind==='wall').length
+   const census=['wall','tower'].map(kind=>defenses[kind].map((model,i)=>{
+     const n=m.pieces.filter(s=>s.kind===kind&&(s.variant||0)===i).length
+     return n?model.name+' '+n:''
+   }).filter(Boolean).join(' · ')).filter(Boolean).join('<br>')
    const wave=m.phase==='day'?'낮 · '+Math.ceil(m.left)+'초':m.phase==='night'?'밤 · 남은 적 '+(m.total-m.count+m.enemies.length+m.extra):
      m.phase==='lobby'?'시작 대기':m.forfeit?'전원 퇴장':m.phase==='lost'?'기지 함락':'방어 성공'
    const goods=['wood','rock','gem','coin'].map((kind,i)=>
@@ -54,6 +58,7 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
      <div class="watchKeep"><div class="row"><b>기지 Lv.${base.lv}</b><span>${base.hp} / ${base.max}</span></div>
      <div class="meter"><i style="width:${base.hp/base.max*100}%"></i></div>
      <div class="row"><span>${symbol('wallBuild',28)}방벽 ${walls}</span><span>${symbol('towerBuild',28)}화살탑 ${m.pieces.length-walls}</span></div>
+     ${census?'<div class="watchBuilds">'+census+'</div>':''}
      <div class="row">${goods}</div></div>`)
    update($('watchRoster'),m.players.map(p=>`
      <button data-follow="${p.id}" aria-pressed="${follow===p.id}" title="${weapons[p.weapon]} · 건설/정비 ${p.builds}회 · 채집 ${p.gathered}개">
@@ -113,8 +118,8 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
    const dt=Math.min(.1,(now-last)/1000);last=now
    const aw=stage.clientWidth,ah=stage.clientHeight
    if(!aw||!ah)return
-   const scale=mode==='all'?Math.min(aw/826,ah/724):Math.min(aw/390,ah/340)
-   const w=Math.floor(Math.min(aw,1200*scale)),h=Math.floor(Math.min(ah,960*scale))
+   const scale=mode==='all'?Math.min(aw/1652,ah/1360):Math.min(aw/390,ah/340)
+   const w=Math.floor(Math.min(aw,1920*scale)),h=Math.floor(Math.min(ah,1536*scale))
    scene.style.width=w+'px';scene.style.height=h+'px'
    const view={scene:'watch-'+team+'-'+game.round,canvas,w,h,scale}
    const target=game.players.find(p=>p.id===follow)

@@ -20,8 +20,8 @@ export function packReply(reply){
    if(p.id===reply.you)data.push(p.bag,p.ack,p.life||0,p.msgId||0,p.message)
    return data
  })
- const pieces=m.pieces.map(s=>[s.id,+(s.kind==='tower'),s.side,s.x,s.y,s.lv,s.hp,s.max])
- const enemies=m.enemies.map(e=>[e.id,e.type,pos(e.x),pos(e.y),e.hp,e.max,pos(e.cd),+(e.flash>0),e.raid])
+ const pieces=m.pieces.map(s=>[s.id,+(s.kind==='tower'),s.side,s.x,s.y,s.lv,s.hp,s.max,s.variant||0])
+ const enemies=m.enemies.map(e=>[e.id,e.type,pos(e.x),pos(e.y),e.hp,e.max,pos(e.cd),+(e.flash>0),e.raid,+(e.frost>0)|(+!!e.burnTicks<<1)])
  const effects=m.effects.filter(f=>clock-f.t<.56).map(f=>[f.id,f.type,pos(f.x),pos(f.y),pos(f.u),pos(f.v),unit(f.t)])
  return {...meta,wire:2,state:{team,host,round,phase,day,clock:unit(clock),survived:unit(survived||0),left:unit(left),
    count,total,kills,stock,forfeit,core:m.build[0],ready,players,pieces,enemies,effects,
@@ -42,8 +42,8 @@ export function unpackReply(reply){
    if(bag)Object.assign(p,{bag,ack,life,msgId,message})
    return p
  })
- m.pieces=m.pieces.map(([id,tower,side,x,y,lv,hp,max])=>({id,kind:tower?'tower':'wall',side,x,y,lv,hp,max}))
- m.enemies=m.enemies.map(([id,type,x,y,hp,max,cd,flash,raid])=>({id,type,x,y,hp,max,cd,flash,raid}))
+ m.pieces=m.pieces.map(([id,tower,side,x,y,lv,hp,max,variant=0])=>({id,variant,kind:tower?'tower':'wall',side,x,y,lv,hp,max}))
+ m.enemies=m.enemies.map(([id,type,x,y,hp,max,cd,flash,raid,flags])=>({id,type,x,y,hp,max,cd,flash,raid,frost:flags&1,burnTicks:flags>>1}))
  m.effects=m.effects.map(([id,type,x,y,u,v,t])=>({id,type,x,y,u,v,t}))
  m.bank={gold:m.gold,notice:m.notice||'',queue:Array(m.extra||0)}
  delete reply.wire
