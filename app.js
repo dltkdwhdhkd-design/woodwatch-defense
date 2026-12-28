@@ -24,10 +24,10 @@ const demo={clock:0,phase:'lobby',enemies:[],effects:[],build:templates(),player
 // The title illustration is an example layout, independent of playable rooms.
 demo.pieces=[]
 for(let side=0;side<4;side++){
- for(let j=-1;j<=1;j++)demo.pieces.push({kind:'wall',variant:j===0?2:side%2,lv:1,side:side%2,...polar(side,j*60,90)})
- demo.pieces.push({kind:'tower',variant:[1,0,2,0][side],lv:1,side:0,...polar(side,53,56)})
+ for(let j=-1;j<=1;j++)demo.pieces.push({kind:'wall',variant:j===0?2:side%2,lv:j===0?2:3,side:side%2,...polar(side,j*60,90)})
+ demo.pieces.push({kind:'tower',variant:[1,0,2,0][side],lv:5,mod:[2,3,1,4][side],side:0,...polar(side,53,56)})
 }
-demo.build[0].lv=2
+demo.build[0].lv=4
 let m=null,me=null,room='',token='',seq=0,pending=[],busy=false,lastUpdate=0,lastVersion=0,was=0,goal=null,focus=-1
 let team=0,raidTarget=0,packet=0,lastStamp=-1,flights=0,localHero=null,buildMode='',rotation=0,cursor=null,point=null,touchBuild=false,needSync=false
 let rtt=0,lastMeter=0,rejected=0
@@ -87,7 +87,7 @@ function guide(){
  '<h3>수업으로 참여하기</h3><p>교사가 수업방을 만들고 코드를 공유합니다. 학생은 코드로 참가한 뒤 자기 조를 선택하세요. 각 조가 함께 쓸 자재와 기지는 조마다 따로 관리됩니다. 게임은 교사가 시작합니다. 교사는 관리 화면에서 조 카드를 눌러 실시간으로 관전할 수 있어요.</p>'+
  '<h3>금화와 조별 생존전</h3><p>수업방은 10금화로 시작해요. 첫날은 채집 3회 또는 처치 3마리당 1금화, 둘째 날은 2회 또는 2마리당 1금화예요. 셋째 날부터 정상 보상을 받아요. 첫날은 모든 조의 몬스터 파견이 금지됩니다. 왼쪽 금화 버튼이나 G로 교역소를 열고 물자 판매, 구매, 다른 조에 몬스터 파견, 순위 확인을 할 수 있어요. 파견된 적은 노란 별로 표시됩니다.</p>'+
  '<h3>5단계 특수 강화</h3><p>기지·방벽·화살탑과 공용 무기는 5단계까지 강화할 수 있어요. 4단계에서 일반 자재와 특수 재료 1개를 함께 씁니다. 시설 옆에서 강화 버튼을 누르거나 중앙 성에서 B → 공용 무기 → 재료 선택을 누르세요.</p>'+
- '<p>와이번은 18% 확률로 1개, 오크 왕은 1개, 드래곤은 2개를 조 창고에 남겨요. 화염핵·서리꽃·천둥석·생명씨앗 중 무작위예요. 자재 선택 화면에서 효과를 비교하세요. 사용한 특수 재료는 철거해도 돌아오지 않아요.</p>'+
+ '<p>와이번은 18% 확률로 1개, 오크 왕은 1개, 드래곤은 2개를 조 창고에 남겨요. 화염핵·서리꽃·천둥석·생명씨앗 중 무작위예요. 재료 선택 화면에서 시설의 완성 모습과 효과를 비교하세요. 탑 앞면은 기존 종류를, 지붕은 특수 재료를 표시해요. 사용한 특수 재료는 철거해도 돌아오지 않아요.</p>'+
  '<h3>거래 요청과 야간 상점</h3><p>G의 거래 요청에서 원하는 조를 고르고 구매 또는 판매를 제안하세요. 수락하면 물자와 금화가 교환됩니다. 몬스터 파견은 2일차 2코부터 매일 2코씩 늘어 11일차에 최대 20코가 됩니다. 한 조로 들어오는 파견에도 같은 한도가 적용돼요.</p>'+
  '<p>5일차 밤부터 40% 확률로 야간 상점이 열려요. 위치는 매번 달라지니 M 지도에서 확인하세요. 금화 표시를 누르거나 상점까지 걸어가서 E로 여세요. 목재와 돌, 수정을 사면 창고에 바로 들어갑니다.</p>'+
  '<h3>혼자 연습</h3><p>밤 시작으로 습격을 앞당길 수 있어요. 금화 버튼에서 연습 상점과 몬스터 소환을 쓸 수 있습니다. 연습 중에는 메뉴와 도움말을 열면 시간이 멈춥니다.</p>'+
@@ -571,7 +571,7 @@ function renderActions(){
  selection=casualty?[{cmd:'rescue',name:safe(casualty.name)+' 구조하기',player:casualty.id,cost:[]}]:options(m,me,focus)
  const b=m.build[focus]||siteAt(m,focus),r=essenceOf(b?.mod)
  const info=r?'<span class="boundInfo" style="color:'+r.color+'" title="'+(b.kind==='tower'?r.tower||r.attack:r.guard)+'">◆ '+r.name+' Lv.5</span>':''
- html('interact',info+selection.map((o,j)=>'<button data-slot="'+j+'"><kbd>'+['E','R','F'][j]+'</kbd>'+o.name+costIcons(o.cost)+'</button>').join(''))
+ html('interact',info+selection.map((o,j)=>'<button data-slot="'+j+'"><kbd>'+['E','R','F'][j]+'</kbd>'+o.name+(o.cmd==='improve'&&b.lv<4?' Lv.'+(b.lv+1):'')+costIcons(o.cost)+'</button>').join(''))
 }
 function use(j){
  const a=selection[j],id=focus

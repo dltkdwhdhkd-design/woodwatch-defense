@@ -1,7 +1,7 @@
 import {siteAt,model,options,essences,essenceOf,skills,emptySkills,spent,skillCap,gearLevel,forgeCost,weapons,sites,within,enough,sides,nightly} from './world.js'
 import {monsters,counters,forecast} from './economy.js'
 import {weaponStats} from './sim.js'
-import {symbol} from './art.js'
+import {buildingPreview,symbol} from './art.js'
 
 const sourceHint='와이번 18% · 오크 왕 1개 · 드래곤 2개. 종류는 무작위이며 조 창고로 바로 들어와요.'
 const stockOf=(m,i)=>m.essence?.[i]||0
@@ -86,7 +86,7 @@ export function workshop({panel,modal,game,act,costIcons,home}){
    root.innerHTML='<div class="benchStock"><b>'+name+' Lv.4 → 5</b>'+costIcons(price)+'</div>'+
      '<p>조 창고에서 특수 재료 1개를 골라 능력을 정하세요. 강화 후에는 교체하거나 돌려받을 수 없어요.</p>'+
      '<div class="inlayList">'+essences.map((r,i)=>'<button data-mod="'+(i+1)+'" style="--hue:'+r.color+'" aria-pressed="'+(mod===i+1)+'" '+(stockOf(m,i)?'':'disabled')+'>'+
-       jewel(r)+'<span><b>'+r.name+'</b><small>'+effect(r,kind)+'</small></span><strong>×'+stockOf(m,i)+'</strong></button>').join('')+'</div>'+
+       (forge?jewel(r):'<img class="inlayPreview" width="50" height="58" alt="" src="'+buildingPreview(kind,s.variant||0,i+1)+'">')+'<span><b>'+r.name+'</b><small>'+effect(r,kind)+'</small></span><strong>×'+stockOf(m,i)+'</strong></button>').join('')+'</div>'+
      '<div class="benchMsg">'+sourceHint+'</div><div class="actions"><button class="plain" data-cancel>돌아가기</button>'+
      '<button class="gold" data-apply '+(reason?'disabled':'')+'>'+(reason||essenceOf(mod).name+' 사용 · 강화')+'</button></div>'
  }

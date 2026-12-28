@@ -49,7 +49,17 @@ function forge(m,p,a){
 export const empty=()=>({bank:newBank(),shop:null,records:[],gear:[1,1,1],gearMods:[0,0,0],essence:emptyEssences(),survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
 export const hero=(id,name,token,now,look)=>({id,name,look:validLook(look)?look:id*20,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
-const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
+// Preserve the material at impact, even if the source is destroyed before
+// the next snapshot. Reuse the existing event to keep the same traffic rate.
+function emit(m,type,a,b=a,value=0,source){
+ const event={id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value}
+ if(source?.mod){
+   event.mod=source.mod
+   if(source===m.build[0])event.keep=true
+ }
+ m.effects.push(event)
+ if(m.effects.length>45)m.effects.shift()
+}
 const note=(p,msg)=>{p.message=msg;p.msgId=(p.msgId||0)+1}
 function placeStructure(m,p,a){
  const s={kind:a.kind,variant:a.variant===undefined?0:a.variant,side:a.kind==='tower'?0:a.side,x:a.x,y:a.y}
@@ -310,7 +320,7 @@ function enchantedHit(m,source,mod,e,damage,deal,groundOnly=false){
 }
 function volley(m,b,e,power){
  const lv=growth(b.lv),kind=b.variant
- emit(m,['tower','ice','fire'][kind||0],b,e)
+ emit(m,['tower','ice','fire'][kind||0],b,e,0,b)
  b.cd=model(b).delay
  const damage=(!kind?10+7*lv:kind===1?5+4*lv:9+6*lv)*power
  if(b.mod)enchantedHit(m,b,b.mod,e,damage,(victim,n)=>hurt(m,victim,n))
@@ -401,7 +411,7 @@ function hitDefense(m,e,obj,point){
    if(obj.mod===4)dmg=Math.max(1,dmg-12)
  }
  obj.hp=Math.max(0,obj.hp-dmg)
- emit(m,e.type===4?'smash':'hit',e,point,dmg)
+ emit(m,e.type===4?'smash':'hit',e,point,dmg,obj===core||obj.kind==='wall'?obj:null)
  if(player){obj.hit=.18;if(!obj.hp){obj.revive=respawnSeconds;delete obj.strike;delete obj.queuedStrike}}
  else if(!obj.hp){obj.lv=0;if(obj===core)m.phase='lost'}
 }

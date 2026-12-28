@@ -771,3 +771,10 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
  .inlayList button{padding:7px 8px;gap:9px}
  .inlayList small{font-size:12px}
 }
+.inlayList button:has(.inlayPreview){padding-block:5px}
+.inlayList .inlayPreview{object-fit:contain;background:#0c192c;border-radius:5px}
+@media(max-width:420px),(max-height:640px){
+ .inlayList .inlayPreview{width:40px;height:46px}
+ .inlayList button:has(.inlayPreview){gap:7px;padding:4px 7px}
+ .inlayList .inlayPreview+span small{font-size:11px}
+}
