@@ -70,7 +70,7 @@ export function standings(teams){
  })
 }
 export function marketCard(m){
- return {id:m.team,phase:m.phase,time:m.survived||0,day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,offer:m.bank?.offer,forfeit:m.forfeit,
+ return {id:m.team,report:roundReport(m),phase:m.phase,time:m.survived||0,day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,offer:m.bank?.offer,forfeit:m.forfeit,
    eliteReceived:m.bank?.eliteReceived||0,kingReceived:!!m.bank?.kingReceived,
    sent:m.bank?.sent||0,eliteSent:m.bank?.eliteSent||0,kingSent:!!m.bank?.kingSent,received:m.bank?.received||0}
 }
@@ -180,4 +180,44 @@ export function deal(m,other,o,now=Date.now()){
  }else return '처리할 수 없는 거래예요.'
  b.notice=msg;b.orders=[...b.orders.slice(-31),o.id]
  return ''
+}
+
+// Records belong to the base where the work was done. A seat can be reused
+// after a transfer, so use a stable, private participant key within the round.
+const countersForReport=['builds','upgrades','repairs','healed','gathered','wood','stone','gems','attacks','damage','kills']
+function emptyRecord(p){
+ return {name:p.name,...Object.fromEntries(countersForReport.map(k=>[k,0]))}
+}
+export function record(m,p,field,n=1){
+ if(!m.records){
+   m.records=[]
+   // Preserve measurements already available for games in progress at deployment.
+   for(const q of m.players)record(m,q,'kills',q.kills).gathered=q.gathered
+ }
+ const key=p.sid||(p.actor??='seat'+m.records.length)
+ let r=m.records.find(r=>r.key===key)
+ if(!r){r={key,...emptyRecord(p)};m.records.push(r)}
+ r[field]+=n
+ return r
+}
+export function roundReport(m){
+ if(m.phase!=='lost'&&m.phase!=='won')return
+ const rows=(m.records||[]).map(({key,...r})=>r)
+ for(const p of m.players){
+   if((p.sid||p.actor)&&m.records?.some(r=>r.key===(p.sid||p.actor)))continue
+   const r=emptyRecord(p)
+   if(!m.records){r.gathered=p.gathered;r.kills=p.kills}
+   rows.push(r)
+ }
+ const totals=Object.fromEntries(countersForReport.map(k=>[k,rows.reduce((n,r)=>n+r[k],0)]))
+ const share=(v,t)=>t?v/t:0
+ let best=0
+ for(const r of rows){
+   r.points=Math.round(100*(share(r.builds+r.upgrades,totals.builds+totals.upgrades)+share(r.healed,totals.healed)+
+     share(r.gathered,totals.gathered)+share(r.damage,totals.damage)+share(r.kills,totals.kills)))
+   best=Math.max(best,r.points)
+ }
+ rows.sort((a,b)=>b.points-a.points)
+ return {rows,totals,defenses:Math.max(0,m.kills-totals.kills),kills:m.kills,
+   mvps:rows.filter(r=>best>0&&r.points===best).map(r=>r.name)}
 }
