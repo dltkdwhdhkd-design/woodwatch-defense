@@ -61,3 +61,50 @@ test('Seoul service supports a complete class and isolates instructor operations
  }
  assert((await call(0,'board')).gone)
 })
+
+test('moving a student clears their ping and a concurrent exit frees the destination seat',async()=>{
+ const token=uid(),player=uid()
+ let code
+ const call=async(op,team,params={})=>unpackReply(await (await fetch(url,{method:'POST',
+   body:JSON.stringify({code,op,token,team,...params})})).json())
+ code=(await call('teach',0,{count:2})).code
+ try{
+   await call('join',1,{token:player})
+   await call('join',2,{token:uid()})
+   const {classroom}=await call('manage',0,{cmd:'start'})
+   const student=classroom[0].members[0].id
+   const p=await call('sync',1,{token:player,packet:3,actions:[{cmd:'ping',x:51,y:71,seq:1}]})
+   assert.equal(p.state.pings.length,1)
+   assert.equal((await call('manage',1,{cmd:'move',student,to:2})).classroom[1].count,2)
+   assert.equal((await call('leave',1,{token:player})).left,true)
+   assert.equal((await call('board',0)).classroom[1].count,1)
+   assert.deepEqual((await call('watch',1)).state.pings,[])
+ }finally{await call('manage',0,{cmd:'close'})}
+})
+
+test('opposite raids and competing buyers commit only once and preserve team inventories',async()=>{
+ const keys=Array.from({length:4},uid)
+ let code
+ const ask=async(i,op,body={})=>{
+   const params={code,team:i,token:keys[i],op,...body}
+   const r=await (await fetch(url,{method:'POST',body:JSON.stringify(params)})).json()
+   assert(!r.busy)
+   return r
+ }
+ const trade=(i,kind,to,extra={})=>ask(i,'arena',{order:{kind,to,id:uid(),...extra}})
+ code=(await ask(0,'teach',{count:3})).code
+ try{
+   for(const i of [1,2,3])await ask(i,'join')
+   await ask(0,'manage',{cmd:'start'})
+   const sale=await trade(1,'list',null,{item:1,n:4,unit:2})
+   const offer=sale.teams[0].offer.id
+   const purchases=await Promise.all([2,3].map(i=>trade(i,'buy',1,{offer})))
+   assert.equal(purchases.filter(r=>!!r.message).length,1)
+   const raids=await Promise.all([1,2].map(i=>trade(i,'raid',3-i,{type:0,n:2})))
+   assert(raids.every(r=>r.message))
+   const states=await Promise.all([1,2,3].map(i=>ask(i,'arena')))
+   assert.equal(states.reduce((n,r)=>n+r.gold,0),70)
+   assert.equal(states.reduce((n,r)=>n+r.stock[1],0),60)
+   assert.deepEqual(states[0].teams.map(t=>t.received),[2,2,0])
+ }finally{await ask(0,'manage',{cmd:'close'})}
+})

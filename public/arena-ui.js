@@ -90,6 +90,7 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
        redraw()
      }else r=await request(order)
      if(!current())return
+     if(!r.teams&&!r.error)throw Error('missing market data')
      if(r.teams)snapshot=r
      if(order&&!r.error){if(order.kind==='raid')count=1;else qty=1}
      $('arenaNote').textContent=r.error||r.message||''

@@ -45,11 +45,13 @@ export async function rearrange(db,code,data,now){
        json_extract(value,'$.x') AS x,json_extract(value,'$.y') AS y FROM json_each(?)),
    assigned AS MATERIALIZED (
      SELECT dst,CASE WHEN src=dst THEN person ELSE
-       json_set(json_remove(person,'$.strike'),'$.id',seat,'$.x',x,'$.y',y,'$.input',json('{}'),
+       json_set(json_remove(person,'$.strike','$.queuedStrike'),'$.id',seat,'$.x',x,'$.y',y,'$.input',json('{}'),
        '$.life',coalesce(json_extract(person,'$.life'),0)+1,'$.credit',0) END AS person
      FROM current_players JOIN schedule USING(token,src))
    UPDATE rooms SET version=version+1,
-     data=json_remove(json_set(data,'$.players',json((SELECT json_group_array(json(person)) FROM assigned WHERE dst=rooms.code))),'$.inbox')
+     data=json_remove(json_set(data,'$.players',json((SELECT json_group_array(json(person)) FROM assigned WHERE dst=rooms.code)),
+       '$.pings',json((SELECT json_group_array(json(ping.value)) FROM json_each(rooms.data,'$.pings') ping
+         WHERE EXISTS (SELECT 1 FROM schedule WHERE src=rooms.code AND dst=src AND seat=json_extract(ping.value,'$.id'))))),'$.inbox')
    WHERE code IN (SELECT code FROM games)
      AND (SELECT count(*) FROM games)=?
      AND (SELECT count(*) FROM current_players)=?

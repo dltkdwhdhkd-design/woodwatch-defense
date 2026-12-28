@@ -74,14 +74,16 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
    try{
      const r=await post({op:'watch',code,team,token})
      if(closed||epoch!==s)return
+     if(r.busy)throw Error('busy')
      if(r.error){live.textContent=r.error;return}
      if(r.version>=version){
        if(r.version!==version||time!==r.state.clock){time=r.state.clock;stamp=performance.now()}
        trackMotion(r.state,game,performance.now()/1000)
+       const previous=game?.players.find(p=>p.id===follow)
        game=r.state;version=r.version
        live.textContent='● 실시간 관전'
        scene.hidden=false
-       if(follow!=null&&!game.players.some(p=>p.id===follow))choose('all')
+       if(follow!=null&&!game.players.some(p=>p.id===follow&&p.name===previous?.name))choose('all')
        else updatePanel()
      }
    }catch{

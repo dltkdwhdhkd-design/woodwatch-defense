@@ -103,7 +103,7 @@ export async function post(body){
      }
      return unpackReply(result)
    }
-   if(!openingRoom)return {busy:true}
+   if(!openingRoom)return {busy:true,error:'서버가 바빠요. 잠시 후 상태를 확인해 주세요.'}
  }
  return unpackReply(await http(endpoint,raw))
 }

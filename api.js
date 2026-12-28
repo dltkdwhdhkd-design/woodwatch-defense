@@ -16,11 +16,16 @@ export const absent={error:'방이 없거나 만료됐어요. 코드를 확인�
 export const denied={error:'이 수업방을 만든 교사만 관리할 수 있어요.'}
 export const finished=m=>m.phase==='won'||m.phase==='lost'
 export const activePlayers=(m,now)=>m.players.filter(p=>now-p.seen<25000)
+// Seat numbers can be reused immediately after leaving or changing teams.
+export function keepPlayers(m,keep){
+ m.players=m.players.filter(keep)
+ if(m.pings?.length)m.pings=m.pings.filter(sig=>m.players.some(q=>q.id===sig.id))
+}
 export function expose(m,code,token,version,now){
  const self=m.players.find(p=>p.token===token)
  if(!self)return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
  const {inbox,...state}=m
- const players=m.players.map(({token,sid,seen,input,motionAt,credit,packet,...p})=>({...p,online:now-seen<6000,moving:!!(input.x||input.y||input.goal)}))
+ const players=m.players.map(({token,sid,seen,input,motionAt,credit,packet,queuedStrike,...p})=>({...p,online:now-seen<6000,moving:!!(input.x||input.y||input.goal)}))
  return {code,version,you:self.id,received:self.packet||0,stamp:now,state:{...state,players}}
 }
 const loadRow=(db,key)=>db.prepare('SELECT version,touched,data FROM rooms WHERE code=?').bind(key).first()
@@ -81,7 +86,7 @@ async function overview(db,code,now,admin){
  for(const row of results){
    const m=JSON.parse(row.data),live=activePlayers(m,now)
    if(admin&&!live.length&&now-row.touched>25000&&['night','day'].includes(m.phase)){
-     const ended={...m,players:[],phase:'lost',forfeit:true}
+     const ended={...m,players:[],pings:[],phase:'lost',forfeit:true}
      if(await writeRow(db,row.code,row.version,ended,now))Object.assign(m,ended)
    }
    out.push(teamCard(m,now,admin))
@@ -208,9 +213,10 @@ export async function request(db,data,now=Date.now(),hops=0){
      if(queued?.token===p.token&&queued.n>(p.packet||0))p.seen=Math.max(p.seen,queued.at)
      if(now-p.seen>1800)p.input={}
    }
-   m.players=m.players.filter(p=>now-p.seen<25000||p.token===token)
+   keepPlayers(m,p=>now-p.seen<25000||p.token===token)
    if(!m.team&&!m.players.some(p=>p.id===m.host&&now-p.seen<6000))m.host=m.players.find(p=>now-p.seen<6000)?.id??m.players[0]?.id??0
    const elapsed=Math.min(m.team?6:2,(now-row.touched)/1000)
+   const phaseBefore=m.phase
    const wasFinished=finished(m)
    advance(m,elapsed)
    let p=m.players.find(p=>p.token===token)
@@ -234,7 +240,7 @@ export async function request(db,data,now=Date.now(),hops=0){
    }
    if(!p)return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
    if(op==='leave'){
-     m.players=m.players.filter(q=>q!==p)
+     keepPlayers(m,q=>q!==p)
      if(p.id===m.host)m.host=m.players[0]?.id??0
    }else{
      if(op==='sync'&&data.packet!=null&&data.packet<=(p.packet||0))return expose(m,code,token,row.version,now)
@@ -248,7 +254,7 @@ export async function request(db,data,now=Date.now(),hops=0){
      // Read-only polls for idle students avoid contending with active builders.
      const turning=Number.isFinite(input.aimX)&&Number.isFinite(input.aimY)&&
        Math.hypot(input.aimX-(p.aimX??1),input.aimY-(p.aimY??0))>.045
-     if(op==='sync'&&!change&&!turning&&!p.input.x&&!p.input.y&&!p.input.goal&&
+     if(op==='sync'&&phaseBefore===m.phase&&!change&&!turning&&!p.input.x&&!p.input.y&&!p.input.goal&&
        !input.x&&!input.y&&!input.goal&&(!input.track||dist(input.track,p)<.1)&&
        now-p.seen<1200&&(wasFinished||elapsed<(m.phase==='night' ? .16 : .48)&&!finished(m))){
         return expose(m,code,token,row.version,now)

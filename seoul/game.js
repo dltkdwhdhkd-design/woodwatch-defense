@@ -1,4 +1,4 @@
-import {absent,denied,expiry,classTTL,activePlayers,finished,expose,watchView,teamCard,generate} from '../api.js'
+import {keepPlayers,absent,denied,expiry,classTTL,activePlayers,finished,expose,watchView,teamCard,generate} from '../api.js'
 import {assignments} from '../roster.js'
 import {empty,hero,control,command,advance,DAY_ONE} from '../public/sim.js'
 import {templates} from '../public/world.js'
@@ -54,11 +54,13 @@ function move(teams,data,now){
  const people=new Map(teams.flatMap(r=>r.game.players.map(p=>[p.token,p])))
  for(const room of plan.rooms){
    const r=teams.find(r=>r.team===room.team)
+   const retained=plan.plans.filter(p=>p.src===room.team&&p.dst===room.team)
+   r.game.pings=r.game.pings?.filter(sig=>retained.some(q=>q.id===sig.id))||[]
    r.game.players=plan.plans.filter(p=>p.dst===room.team).map(dest=>{
      const q=people.get(dest.token)
      if(dest.src===dest.dst)return q
      const {id,x,y}=dest
-     return {...q,id,x,y,input:{},strike:undefined,life:(q.life||0)+1,credit:0}
+     return {...q,id,x,y,input:{},strike:undefined,queuedStrike:undefined,life:(q.life||0)+1,credit:0}
    })
    r.dirty=true
  }
@@ -97,13 +99,23 @@ function trade(teams,{token,team,order},now){
 }
 async function transact(tx,data,name){
  const {code,token,op,team=0}=data
- const fast=op==='sync'||op==='leave'
+ const fast=op==='sync'||(op==='leave'&&!team)
  const read=op==='watch'||op==='groups'||op==='board'||(op==='arena'&&!data.order)
- // One row lock for a player's frame. Management takes locks in a stable order
- // so swaps, starts and purchases commit atomically across affected teams.
- const rows=(await tx`select team,version,touched,data from woodwatch.rooms where code=${code}
-   ${fast?tx`and team=${team}`:op==='watch'?tx`and team in (0,${team})`:tx``}
-   order by team ${read?tx``:tx`for update`}`).map(decode)
+ // Only lock teams that can spend or receive goods. The rest are a read-only
+ // market snapshot. Always lock in team order, including opposing purchases.
+ const order=op==='arena'&&data.order
+ const target=order?.to
+ const other=order&&['buy','raid'].includes(order.kind)&&Number.isInteger(target)&&target>=1&&target<=12?target:team
+ const rows=(order?await tx`with involved as materialized (
+     select team,version,touched,data from woodwatch.rooms
+     where code=${code} and team in (${team},${other}) order by team for update
+   )
+   select * from involved
+   union all select team,version,touched,data from woodwatch.rooms
+     where code=${code} and team not in (${team},${other}) order by team`
+   :await tx`select team,version,touched,data from woodwatch.rooms where code=${code}
+     ${fast?tx`and team=${team}`:op==='watch'?tx`and team in (0,${team})`:tx``}
+     order by team ${read?tx``:tx`for update`}`).map(decode)
  const root=rows[0],now=Math.max(Date.now(),root?.touched||0)
  if(!root||now-root.touched>classTTL)return absent
  const directory=root.team===0&&root.game.directory
@@ -128,7 +140,7 @@ async function transact(tx,data,name){
      if(now-root.touched>60000)await tx`update woodwatch.rooms set touched=${now} where code=${code} and team=0`
      for(const r of teams){
        if(['day','night'].includes(r.game.phase)&&now-r.touched>25000&&!activePlayers(r.game,now).length){
-         const lost={...r.game,players:[],phase:'lost',forfeit:true}
+         const lost={...r.game,players:[],pings:[],phase:'lost',forfeit:true}
          const update=await tx`update woodwatch.rooms set version=version+1,touched=${now},data=${encode(lost)}
            where code=${code} and team=${r.team} and version=${r.version}`
          if(update.count)r.game=lost
@@ -145,7 +157,7 @@ async function transact(tx,data,name){
  if(op==='groups'||op==='join'&&directory&&!team)
    return directory?{code,classroom:teams.map(r=>teamCard(r.game,now,false))}:absent
  let r=rows.find(r=>r.team===team)
- if(op==='join'&&directory)
+ if((op==='join'||op==='leave')&&directory)
    r=teams.find(r=>r.game.players.some(p=>p.token===token))||r
  if(!r||r.game.directory||now-r.touched>(team?classTTL:expiry))return absent
  const m=r.game
@@ -160,10 +172,11 @@ async function transact(tx,data,name){
  }
  if(op==='sync'&&data.packet<=(p.packet||0))return expose(m,code,token,r.version,now)
  for(const q of m.players)if(now-q.seen>1800)q.input={}
- m.players=m.players.filter(q=>q===p||now-q.seen<25000)
+ keepPlayers(m,q=>q===p||now-q.seen<25000)
  if(!m.team&&!m.players.some(q=>q.id===m.host&&now-q.seen<6000))
    m.host=m.players.find(q=>now-q.seen<6000)?.id??m.players[0]?.id??0
  const elapsed=Math.max(0,now-r.touched)/1000
+ const phaseBefore=m.phase
  if(m.phase!=='lobby')advance(m,Math.min(team?6:2,elapsed))
  if(!p){
    if(m.team&&finished(m))return {error:'게임이 끝난 조입니다'}
@@ -173,7 +186,7 @@ async function transact(tx,data,name){
    m.players.push(p)
  }
  if(op==='leave'){
-   m.players=m.players.filter(q=>q!==p)
+   keepPlayers(m,q=>q!==p)
    if(!team&&!m.players.length){
      await tx`delete from woodwatch.rooms where code=${code} and team=0`
      return {left:true}
@@ -182,7 +195,7 @@ async function transact(tx,data,name){
  }else{
    const actions=op==='sync'&&Array.isArray(data.actions)?data.actions.slice(0,6):[]
    const input=data.input||{}
-   if(op==='sync'&&!actions.length&&now-p.seen<1100&&!p.input.x&&!p.input.y&&!input.x&&!input.y&&
+   if(op==='sync'&&m.phase===phaseBefore&&!actions.length&&now-p.seen<1100&&!p.input.x&&!p.input.y&&!input.x&&!input.y&&
       input.track?.x===p.x&&input.track?.y===p.y&&Math.abs(input.aimX-p.aimX)<.03&&Math.abs(input.aimY-p.aimY)<.03&&
       (m.phase==='lobby'||finished(m)||elapsed<(m.phase==='night'?.095:.24)))
       return expose(m,code,token,r.version,now)

@@ -803,3 +803,50 @@ test('teacher, teammates and moved players see the correct skills and team weapo
  assert.deepEqual(moved.state.players.find(q=>q.id===moved.you).skills,skills)
  assert.equal(moved.state.gear[1],1)
 })
+test('a second shot at the first legal moment cannot erase a max range arrow',()=>{
+ for(const level of [1,2,3]){
+   const spec=weaponStats(1,level)
+   const {m,fire,hp}=combat(1,[[spec.range,0],[-spec.range,0]])
+   m.gear[1]=level
+   fire(1,0);advance(m,spec.cool)
+   fire(-1,0);advance(m,.6)
+   assert.deepEqual(hp(),[150-spec.damage,150-spec.damage])
+ }
+})
+test('a slightly early online attack waits for cooldown and keeps its direction without repeating',()=>{
+ const {m,p,fire,hp}=combat(1,[[80,0],[-80,0]])
+ delete m.practice
+ fire(1,0);advance(m,.44)
+ fire(-1,0);fire(1,0)
+ command(m,p,{seq:p.ack+1,cmd:'weapon',weapon:0})
+ advance(m,.04)
+ assert.deepEqual(hp(),[109,150])
+ assert.equal(p.strike.dx,1)
+ advance(m,.03)
+ assert.equal(p.strike.dx,-1)
+ assert.equal(p.strike.w,1)
+ advance(m,2)
+ assert.deepEqual(hp(),[109,109])
+})
+test('a support signal disappears when its sender moves, even if the seat is reused',async()=>{
+ const {call,admin}=await setupClass([2,1])
+ const list=(await admin('start')).classroom
+ const signal=(i,team)=>call(i,'sync',team,{actions:[{cmd:'ping',seq:1,x:i*20,y:100}]})
+ await signal(1,1);await signal(2,1);await signal(3,2)
+ const student=list[0].members[0].id,swap=list[1].members[0].id
+ await admin('move',1,{student,to:2,swap})
+ assert.deepEqual((await call(0,'watch',1)).state.pings.map(p=>p.x),[40])
+ assert.deepEqual((await call(0,'watch',2)).state.pings,[])
+ await call(2,'leave',1)
+ assert.deepEqual((await call(0,'watch',1)).state.pings,[])
+})
+test('an idle team crossing dusk commits the new phase before a teacher reads it',async()=>{
+ const {call,admin}=await setupClass([1])
+ await admin('start')
+ for(let n=1;n<=7;n++)await call(1,'sync',1,{packet:n},n*5990)
+ const dusk=await call(1,'sync',1,{packet:8},42020)
+ assert.equal(dusk.state.phase,'night')
+ const view=await call(0,'watch',1,{},42021)
+ assert.equal(view.state.phase,'night')
+ assert.equal(view.version,dusk.version)
+})
