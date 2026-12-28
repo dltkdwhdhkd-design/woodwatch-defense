@@ -30,7 +30,7 @@ let m=null,me=null,room='',token='',seq=0,pending=[],busy=false,lastUpdate=0,las
 let team=0,raidTarget=0,packet=0,lastStamp=-1,flights=0,localHero=null,buildMode='',rotation=0,cursor=null,point=null,touchBuild=false,needSync=false
 let rtt=0,lastMeter=0,rejected=0
 let remembered=null
-let pointerAim=null,dragAim=null,localStrike=null,nextStrike=0
+let fieldAttack=null,pointerAim=null,dragAim=null,localStrike=null,nextStrike=0
 let selection=[],keys=new Set(),joy={x:0,y:0},epoch=0,connected=true,activeCode=false,muted=false,ctx,toastID
 const modal=$('modal')
 const host=()=>m&&!m.team&&m.host===me.id
@@ -49,7 +49,8 @@ function soundLabel(){$('sound').innerHTML=glyph(muted?'mute':'sound');$('sound'
 $('sound').onclick=()=>{muted=!muted;soundLabel();sound()};soundLabel()
 $('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('이 브라우저에서는 전체 화면을 지원하지 않아요')}}
 function toast(s,time=2100){clearTimeout(toastID);$('toast').textContent=s;toastID=setTimeout(()=>$('toast').textContent='',time)}
-function resetInput(){keys.clear();pointerAim=dragAim=null;joy={x:0,y:0};goal=null;$('stick').firstElementChild.style.transform=''}
+function stopAttack(){fieldAttack=dragAim=null;keys.delete('Space')}
+function resetInput(){keys.clear();stopAttack();pointerAim=null;joy={x:0,y:0};goal=null;$('stick').firstElementChild.style.transform=''}
 function panel(title,html,lock=false){
  resetInput();if(buildMode)setMode('')
  modal.innerHTML='<div class="row"><h2>'+title+'</h2>'+(lock?'':'<button aria-label="닫기" id="close">'+glyph('cross')+'</button>')+'</div>'+html
@@ -75,7 +76,7 @@ function guide(){
  '<h3>수업으로 참여하기</h3><p>교사가 수업방을 만들고 코드를 공유합니다. 학생은 코드로 참가한 뒤 자기 조를 선택하세요. 각 조가 함께 쓸 자재와 기지는 조마다 따로 관리됩니다. 게임은 교사가 시작합니다. 교사는 관리 화면에서 조 카드를 눌러 실시간으로 관전할 수 있어요.</p>'+
  '<h3>금화와 조별 생존전</h3><p>수업방은 10금화로 시작해요. 첫날은 채집 3회 또는 처치 3마리당 1금화, 둘째 날은 2회 또는 2마리당 1금화예요. 셋째 날부터 정상 보상을 받아요. 첫날은 모든 조의 몬스터 파견이 금지됩니다. 왼쪽 금화 버튼이나 G로 교역소를 열고 물자 판매, 구매, 다른 조에 몬스터 파견, 순위 확인을 할 수 있어요. 파견된 적은 노란 별로 표시됩니다.</p>'+
  '<h3>혼자 연습</h3><p>밤 시작으로 습격을 앞당길 수 있어요. 금화 버튼에서 연습 상점과 몬스터 소환을 쓸 수 있습니다. 연습 중에는 메뉴와 도움말을 열면 시간이 멈춥니다.</p>'+
- '<h3>밤 · 방어전</h3><p><strong>1 장검</strong>은 가까운 적 여럿을 베고, <strong>2 활</strong>은 가장 멀리 닿아요. <strong>3 불꽃 지팡이</strong>는 적이 모인 곳에 효과적입니다.</p><p>마우스를 움직이거나 이동키로 방향을 정한 뒤 <strong>Space 또는 우클릭</strong>으로 한 번씩 공격하세요. 적을 직접 클릭해도 그 방향으로 공격합니다. 터치에서는 공격 버튼을 끌어 방향을 정하고 놓으세요. 짧게 누르면 바라보던 방향으로 공격합니다. 장검은 정면을 베고, 화살은 직선으로 날아가며, 불꽃은 충돌 지점에서 폭발해요. 쓰러지면 4초 뒤 기지에서 부활합니다.</p><p>방벽은 아군이 통과할 수 있습니다. 기지 체력이 0이 되면 모두 패배합니다. 온라인에서는 도움말을 열어도 전투는 계속됩니다.</p><button id="got" class="wide gold">확인</button>')
+ '<h3>밤 · 방어전</h3><p><strong>1 장검</strong>은 가까운 적 여럿을 베고, <strong>2 활</strong>은 가장 멀리 닿아요. <strong>3 불꽃 지팡이</strong>는 적이 모인 곳에 효과적입니다.</p><p>마우스를 움직이거나 이동키로 방향을 정한 뒤 <strong>Space 또는 우클릭</strong>을 누르고 있으면 무기 속도에 맞춰 연속 공격합니다. 적을 직접 클릭하거나 터치 공격 버튼을 끌어 방향을 바꿀 수 있어요. 짧게 누르면 한 번 공격합니다. 장검은 정면을 베고, 화살은 직선으로 날아가며, 불꽃은 충돌 지점에서 폭발해요. 쓰러지면 4초 뒤 기지에서 부활합니다.</p><p>방벽은 아군이 통과할 수 있습니다. 기지 체력이 0이 되면 모두 패배합니다. 온라인에서는 도움말을 열어도 전투는 계속됩니다.</p><button id="got" class="wide gold">확인</button>')
  $('got').onclick=()=>modal.close()
 }
 $('how').onclick=$('help').onclick=guide
@@ -280,7 +281,7 @@ function accept(r,sent,requestId){
  trackMotion(r.state,prev,performance.now()/1000)
  lastVersion=r.version;lastStamp=r.stamp;m=r.state;me=m.players.find(p=>p.id===r.you)
  const reset=old&&(prev.round!==m.round||old.revive||me.revive||me.life!==old.life||m.phase==='lobby'&&prev.phase!=='lobby')
- if(reset){goal=null;remembered=null;localHero=null;localStrike=null;nextStrike=0}
+ if(reset){stopAttack();goal=null;remembered=null;localHero=null;localStrike=null;nextStrike=0}
  if(localHero&&sent){
    // Keep newer local inputs even when an earlier packet comes back.
    if(r.received===requestId&&dist(me,sent.track)>14){
@@ -377,7 +378,7 @@ function render(){
  $('clock').classList.toggle('lastSeconds',warning)
  html('crew',m.players.map(p=>'<div class="member" style="color:'+colors[p.id]+'"><i style="background:currentColor"></i>'+safe(p.name)+(p.id===m.host?' ♛':'')+(p.online?'':' · 접속 끊김')+'</div>').join(''))
  if(buildMode)html('mission',buildMode==='wall'?'방벽 · Q 종류 변경 · R 회전':'화살탑 · Q 종류 변경 · 점선은 사거리')
- else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'B로 내 특성을 찍고 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':(m.day%10===0?'보스 드래곤':m.day%5===0?'보스 오크 왕':'주력 '+monsters[specialty(m.day)])+' · B 대장간')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
+ else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'B로 내 특성을 찍고 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':(m.day%10===0?'보스 드래곤':m.day%5===0?'보스 오크 왕':'주력 '+monsters[specialty(m.day)])+' · B 대장간')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 꾹 눌러 연속 공격':'조준 후 우클릭 또는 Space 꾹 누르기'):'')
  $('phase').hidden=!host()||!(lobby||day)
  $('phase').classList.toggle('skip',day);html('phase',lobby?symbol('swords',26)+'첫날 시작':'밤 시작')
  if((lobby||me.revive||!day&&!night)&&buildMode)setMode('')
@@ -442,6 +443,7 @@ $('variants').onclick=e=>{
 function setMode(kind){
  if(!m||me.revive&&kind)return
  if(kind&&m.phase==='lobby'){toast('게임이 시작되면 건설할 수 있어요');return}
+ stopAttack()
  buildMode=kind===buildMode?'':kind
  goal=remembered=point=cursor=pointerAim=dragAim=null
  $('variants').hidden=$('construction').hidden=!buildMode;$('rotate').hidden=buildMode!=='wall'
@@ -504,7 +506,7 @@ window.addEventListener('keydown',e=>{
    if(k==='KeyR'){if(buildMode==='wall')rotate();return}
    if(k==='Space'||k==='KeyE'){install();return}
  }
- if(k==='Space'){strike();return}
+ if(k==='Space'){if(!me.revive&&!buildMode&&['day','night'].includes(m.phase)){keys.add(k);strike()}return}
  keys.add(k)
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)){pointerAim=null;facing()}
  let slot=['KeyE','KeyR','KeyF'].indexOf(k)
@@ -531,6 +533,8 @@ field.onpointerdown=e=>{
  remembered=null
  let loc=coords(e.clientX,e.clientY),idx=near(m,me,loc,24)
  if(e.button===2||m.enemies.some(en=>Math.hypot((en.sx??en.x)-loc.x,(en.sy??en.y)-14-loc.y)<(en.type>=7?40:en.type>=2?24:16))){
+   if(me.revive||m.phase==='lobby')return
+   fieldAttack=e.pointerId;field.setPointerCapture(e.pointerId)
    pointerAim={x:e.clientX,y:e.clientY};goal=null;facing();strike();return
  }
  pointerAim=null
@@ -539,8 +543,11 @@ field.onpointerdown=e=>{
  }else goal={x:cap(loc.x,-edgeX,edgeX),y:cap(loc.y,-edgeY,edgeY)}
  sync(true)
 }
+field.onpointerup=field.onpointercancel=field.onlostpointercapture=e=>{
+ if(e.pointerId===fieldAttack)fieldAttack=null
+}
 field.onpointermove=e=>{
- if(me&&!buildMode&&!modal.open&&e.pointerType==='mouse'){
+ if(me&&!buildMode&&!modal.open&&(e.pointerType==='mouse'||fieldAttack===e.pointerId)){
    pointerAim={x:e.clientX,y:e.clientY};facing()
  }
  if(buildMode&&e.pointerType==='mouse'){cursor={x:e.clientX,y:e.clientY};touchBuild=false}
@@ -554,15 +561,22 @@ function setDragAim(e){
 }
 trigger.onpointerdown=e=>{
  if(!me||me.revive||buildMode||dragAim)return
- pointerAim=null;dragAim={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:me.aimX??me.face,y:me.aimY??0}
+ pointerAim=null;dragAim={start:performance.now(),id:e.pointerId,startX:e.clientX,startY:e.clientY,x:me.aimX??me.face,y:me.aimY??0}
  trigger.setPointerCapture(e.pointerId)
 }
 trigger.onpointermove=e=>{if(trigger.hasPointerCapture(e.pointerId))setDragAim(e)}
 trigger.onpointerup=e=>{
  if(!dragAim||e.pointerId!==dragAim.id)return
- setDragAim(e);strike();dragAim=null
+ setDragAim(e);if(!dragAim.held)strike();dragAim=null
 }
-trigger.onlostpointercapture=()=>{dragAim=null}
+trigger.onpointercancel=trigger.onlostpointercapture=e=>{if(dragAim?.id===e.pointerId)dragAim=null}
+trigger.oncontextmenu=e=>e.preventDefault()
+function heldStrike(now){
+ if(!m||!me||modal.open||document.hidden||buildMode||me.revive)return
+ // Allow a short touch drag to set the initial direction before repeating.
+ if(dragAim&&now-dragAim.start>=110)dragAim.held=true
+ if(keys.has('Space')||fieldAttack!=null||dragAim?.held)strike()
+}
 let stick=$('stick')
 function steer(e){
  pointerAim=null
@@ -584,7 +598,7 @@ function catchUp(){
  lastSend=0;lastMeter=0;sync(true)
 }
 window.addEventListener('online',catchUp)
-document.addEventListener('visibilitychange',catchUp)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInput();else catchUp()})
 window.addEventListener('offline',()=>{if(m&&!m.practice){connected=false;lastMeter=0;toast('인터넷 연결을 기다리고 있어요')}})
 let last=0,hasDrawn=false,soloRedraw=0
 function practiceFrame(dt,now){
@@ -610,6 +624,7 @@ function loop(now){
  if(dt<(m?.phase==='lobby'||!m? .032 : .014))return
  last=now
  if(localStrike&&now/1000-localStrike.start>1.25)localStrike=null
+ heldStrike(now)
  if(m?.practice)practiceFrame(dt,now)
  else if(m){
    movement(dt);sync();showConnection(now)
