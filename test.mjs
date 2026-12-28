@@ -505,3 +505,65 @@ test('compact night frames retain projectiles, harvest timers and raid icons wit
  assert.equal(n.build.length,m.build.length)
  assert(n.build[7].ready>n.clock);assert.equal(n.build[8].ready,0)
 })
+
+import {cadence,screenPoint,trackMotion} from './public/motion.js'
+test('latency compensation is bounded, stops at walls and does not alter hit detection',()=>{
+ const make=(t,x)=>({team:1,phase:'night',clock:t,day:1,pieces:[],
+   players:[{id:0,name:'test',x,y:62,moving:true,online:true,weapon:1,hp:100}],
+   enemies:[{type:0,id:120,x,y:130,cd:0}]})
+ const m=make(1.5,130)
+ trackMotion(m,make(1,100),.1)
+ const e=m.enemies[0],p=m.players[0]
+ const ahead=screenPoint(e,5)
+ assert(ahead.x>e.x&&ahead.x<e.x+9)
+ assert.equal(e.x,130);assert.equal(p.x,130)
+ assert(screenPoint(p,.3).x<=p.x+21)
+ const blocked=make(2,145)
+ blocked.pieces=[{kind:'wall',x:145,y:116,side:0}]
+ trackMotion(blocked,m,.6)
+ assert.equal(screenPoint(blocked.enemies[0],.3).x,145)
+ const changed={...make(2,170),team:2}
+ trackMotion(changed,m,.7)
+ assert.equal(screenPoint(changed.players[0],.22).x,170)
+})
+test('slow links pipeline state updates, reserve input capacity and back off while disconnected',()=>{
+ const frames=(rtt,legacy)=>{
+   let flights=[],sends=0
+   for(let ms=0;ms<10000;ms+=10){
+     flights=flights.filter(t=>t>ms)
+     const [gap,limit]=legacy?[75,1]:cadence(rtt,true,'night',false,true)
+     if(flights.length>=limit||ms-(flights.at(-1)??0)+rtt<gap)continue
+     flights.push(ms+rtt);sends++
+   }
+   return sends
+ }
+ assert(frames(400,false)>1.8*frames(400,true))
+ assert.deepEqual(cadence(400,true,'night',true,true),[30,3])
+ assert.deepEqual(cadence(400,true,'night',true,false),[800,1])
+})
+test('48 student classroom can send simultaneous night commands and view isolated compact frames',async()=>{
+ const {call,admin}=await setupClass(Array(12).fill(4))
+ await admin('start')
+ const inputs=Array.from({length:48},(_,i)=>({student:i+1,team:1+Math.floor(i/4),seat:i%4}))
+ for(const [step,t] of [6000,12000,18000,24000,30000,36000,42000,43000,43200,43500].entries()){
+   const all=await Promise.all(inputs.map(({student,team,seat})=>call(student,'sync',team,{
+     packet:step+1,input:{aimX:1,aimY:0},
+     actions:step===7?[{seq:1,cmd:'place',kind:'wall',side:0,x:-105+70*seat,y:81},{seq:2,cmd:'attack',aimX:1,aimY:0}]:[]
+   },t)))
+   for(const r of all){
+     const {state}=unpackReply(JSON.parse(JSON.stringify(packReply(r))))
+     assert.equal(state.players.length,4)
+     assert(!('inbox' in state))
+   }
+ }
+ for(let team=1;team<=12;team++){
+   const r=await call(0,'watch',team,{},43500)
+   const {state}=unpackReply(JSON.parse(JSON.stringify(packReply(r))))
+   assert.equal(state.phase,'night')
+   assert.equal(state.team,team)
+   assert.equal(state.pieces.length,4)
+   assert(state.enemies.length>0)
+   assert.deepEqual(state.stock,[28,16,3])
+   assert(state.players.every(p=>p.strike&&!p.bag))
+ }
+})

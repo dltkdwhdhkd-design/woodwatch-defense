@@ -65,7 +65,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    code=room;key=token;admin=teacher;groups=initial
    history.replaceState({},'',gameURL(code,admin))
    const top=admin?
-     '<div class="classCode"><div><span>학생 입장 코드</span><b>'+code+'</b></div><button class="blue" id="copyClass">초대 링크 복사</button></div>'+
+     '<div class="classCode"><div><span>학생 입장 코드</span><b>'+code+'</b></div><div class="inviteTools"><button class="mini" id="showQR">입장 QR</button><button class="blue" id="copyClass">초대 링크 복사</button></div></div>'+
      '<input id="schoolLink" hidden readonly aria-label="수업 초대 링크">'+
      '<div class="row toolbar"><strong id="classTotal"></strong><button id="mixTeams" class="blue" disabled>'+glyph('shuffle',18)+'조 섞기</button><button id="allStart" class="gold" disabled>'+glyph('play',16)+'전체 시작</button></div>'+
      '<div class="row rosterTip"><span>조 카드를 눌러 관전하고, 이름을 눌러 학생을 이동하세요.</span><strong id="leading"></strong></div>':
@@ -76,6 +76,24 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    show(admin?'수업 관리':'모둠 선택',top+'<div id="classError" class="error" role="status"></div><div id="groups" class="'+(admin?'adminGrid':'studentGrid')+'"></div>'+bottom)
    if(admin){
      $('closeSchool').title='관리 화면 닫기 · 수업은 유지됩니다'
+     $('showQR').onclick=async()=>{
+       const order=session
+       try{
+         const {qrcode}=await import('./qrcode.js')
+         if(session!==order)return
+         const qr=qrcode(0,'M')
+         qr.addData(schoolURL());qr.make()
+         const popup=document.createElement('dialog')
+         popup.className='inviteQR'
+         popup.innerHTML='<div class="row"><h2>학생 입장</h2><button class="mini" aria-label="닫기">'+glyph('cross')+'</button></div>'+
+           qr.createSvgTag({cellSize:10,scalable:true,title:'학생용 수업방 입장 QR 코드'})+
+           '<strong>'+code+'</strong><div>카메라로 QR 코드를 찍고 우리 조를 선택하세요.</div>'
+         root.appendChild(popup)
+         popup.querySelector('button').onclick=()=>popup.close()
+         popup.onclose=()=>popup.remove()
+         popup.showModal()
+       }catch{error('QR 코드를 열 수 없어요. 초대 링크 복사를 이용하세요.')}
+     }
      $('copyClass').onclick=async()=>{
        try{await navigator.clipboard.writeText(schoolURL());toast('학생 초대 링크를 복사했어요')}
        catch{const input=$('schoolLink');input.hidden=false;input.value=schoolURL();input.select()}

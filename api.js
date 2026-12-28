@@ -183,7 +183,13 @@ export async function request(db,data,now=Date.now(),hops=0){
    if(!['join','leave','sync'].includes(op)||now-row.touched>(m.team?classTTL:expiry))return absent
    migrate(m);m.bank??=newBank()
    now=Math.max(now,row.touched)
-   for(let p of m.players)if(now-p.seen>1800)p.input={}
+   // Even if a competing write queued a packet too old to replay, it
+   // still proves this player was connected at its server receipt time.
+   for(const p of m.players){
+     const queued=m.inbox?.['p'+p.id]
+     if(queued?.token===p.token&&queued.n>(p.packet||0))p.seen=Math.max(p.seen,queued.at)
+     if(now-p.seen>1800)p.input={}
+   }
    m.players=m.players.filter(p=>now-p.seen<25000||p.token===token)
    if(!m.team&&!m.players.some(p=>p.id===m.host&&now-p.seen<6000))m.host=m.players.find(p=>now-p.seen<6000)?.id??m.players[0]?.id??0
    const elapsed=Math.min(m.team?6:2,(now-row.touched)/1000)
@@ -226,7 +232,7 @@ export async function request(db,data,now=Date.now(),hops=0){
        Math.hypot(input.aimX-(p.aimX??1),input.aimY-(p.aimY??0))>.045
      if(op==='sync'&&!change&&!turning&&!p.input.x&&!p.input.y&&!p.input.goal&&
        !input.x&&!input.y&&!input.goal&&(!input.track||dist(input.track,p)<.1)&&
-       now-p.seen<1200&&(wasFinished||elapsed<(m.phase==='night'?.16:.48)&&!finished(m))){
+       now-p.seen<1200&&(wasFinished||elapsed<(m.phase==='night' ? .16 : .48)&&!finished(m))){
         return expose(m,code,token,row.version,now)
      }
      if(op==='join')p.packet=0

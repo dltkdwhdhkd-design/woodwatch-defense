@@ -1,3 +1,4 @@
+import {trackMotion} from './motion.js'
 import {draw,spot,symbol} from './art.js'
 import {duration,playing} from './economy.js'
 import {colors,weapons,cap} from './world.js'
@@ -70,6 +71,7 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
      if(r.error){live.textContent=r.error;return}
      if(r.version>=version){
        if(r.version!==version||time!==r.state.clock){time=r.state.clock;stamp=performance.now()}
+       trackMotion(r.state,game,performance.now()/1000)
        game=r.state;version=r.version
        live.textContent='● 실시간 관전'
        scene.hidden=false

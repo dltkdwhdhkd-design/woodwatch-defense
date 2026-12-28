@@ -1,3 +1,4 @@
+import {screenPoint} from './motion.js'
 import {attacks} from './sim.js'
 import {sites,colors,dist,cap,size,siteAt} from './world.js'
 const W=1200,H=960, ink='#171830'
@@ -839,12 +840,15 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  if(screen.width!==width||screen.height!==height){
    screen.width=width;screen.height=height;g.imageSmoothingEnabled=false
  }
- let a=1-Math.exp(-dt*(view?9:14))
+ let a=1-Math.exp(-dt*(view?12:19))
+ const age=m.sampleTime==null?0:t-m.sampleTime+.045
  for(let p of [...m.players,...m.enemies]){
    let key=(p.weapon==null?'e':'p')+p.id
-   let prev=oldPositions.get(key)||p
-   if((p===me&&!view)||dist(prev,p)>65)prev=p
-   p.sx=prev.x+(p.x-prev.x)*a;p.sy=prev.y+(p.y-prev.y)*a
+   const here=p===me&&!view
+   const point=here||!age?p:screenPoint(p,age)
+   let prev=oldPositions.get(key)||point
+   if(here||dist(prev,point)>88)prev=point
+   p.sx=prev.x+(point.x-prev.x)*a;p.sy=prev.y+(point.y-prev.y)*a
    oldPositions.set(key,{x:p.sx,y:p.sy})
  }
  if(oldPositions.size>400)oldPositions.clear()
@@ -904,6 +908,13 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
     let x=Math.sin(j*91.25)*303+Math.sin(t*.5+j)*10,y=Math.cos(j*17.2)*201+Math.cos(t*.56+j)*5
     if(Math.sin(j+t*2)>.26){if(sky>.4)glow(x,y,6,'#d5ff753f');star(x,y,'#fff594',j%2)}
  }
+ if(blueprint?.point?.kind==='tower'||blueprint?.kind==='tower'){
+   g.save();g.setLineDash([4,4]);g.strokeStyle='#8edfffab';g.lineWidth=1
+   for(const s of m.pieces)if(s.kind==='tower'){
+     g.beginPath();g.arc(s.x,s.y,124+s.lv*12,0,Math.PI*2);g.stroke()
+   }
+   g.restore()
+ }
  if(goal){star(goal.x,goal.y,'#fffd99',6);oval(goal.x,goal.y,6,2,'#ffffff7d')}
  if(highlight>=0&&m.phase!=='lobby'){
    let s=siteAt(m,highlight),Y=s.y-(s.kind==='core'?91:s.kind==='tower'?64:s.side?58:34)+Math.sin(t*6)*1.5
@@ -941,6 +952,17 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    }else if(['build','loot','hit','die'].includes(type)&&elapsed<.55){
      for(let j=0;j<9;j++)box(u+30*Math.sin(j*53)*elapsed,v-10+28*Math.cos(j*17)*elapsed-4,2,2,type==='hit'?'#ff7151':type==='die'?'#d8a0ff':'#ffe450')
    }
+ }
+ for(const sig of m.pings||[]){
+   const color=colors[sig.id]
+   place(sig.x,sig.y,()=>{
+     const dy=3*Math.sin(t*7)-21
+     g.strokeStyle=color;g.lineWidth=2
+     g.beginPath();g.ellipse(0,0,18+dy/5,7,0,0,Math.PI*2);g.stroke()
+     poly([-9,dy-12,9,dy-12,9,dy+4,0,dy+13,-9,dy+4],ink)
+     poly([-7,dy-10,7,dy-10,7,dy+3,0,dy+10,-7,dy+3],color)
+     box(-1,dy-7,3,8,ink);box(-1,dy+3,3,2,ink)
+   })
  }
  if(blueprint){
    for(const b of blueprint.queued)ghost(b,true,t)

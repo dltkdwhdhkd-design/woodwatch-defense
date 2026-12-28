@@ -7,6 +7,8 @@
 <link rel="modulepreload" href="world.js">
 <link rel="modulepreload" href="network.js">
 <link rel="modulepreload" href="wire.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="tactics.js">
 <link rel="modulepreload" href="sim.js">
 <link rel="modulepreload" href="economy.js">
 <link rel="modulepreload" href="arena-ui.js">
@@ -48,6 +50,10 @@
  <div id="clock" class="tile"></div>
  <div id="crew"></div><div id="tags"></div>
  <div id="mission"></div>
+ <button id="radar" class="tile" aria-label="전술 지도" title="전술 지도 · M" hidden>
+  <canvas id="miniMap" width="224" height="168"></canvas>
+  <span>전술 지도 <kbd>M</kbd><small id="connection" title="서버 왕복 시간" hidden></small></span>
+ </button>
  <button id="phase" class="gold"></button>
  <div id="interact"></div>
  <div id="bag" class="tile"></div>
