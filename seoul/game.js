@@ -1,6 +1,6 @@
 import {manage,settle,blocked,removedReply,rosterReply,keepPlayers,absent,denied,expiry,classTTL,activePlayers,finished,expose,watchView,teamCard,generate} from '../api.js'
 import {empty,hero,control,command,advance} from '../public/sim.js'
-import {templates} from '../public/world.js'
+import {templates,maxTeams,legacyTeams} from '../public/world.js'
 import {deal,marketCard,paired,requestsFor} from '../public/economy.js'
 import {packReply} from '../public/wire.js'
 
@@ -24,7 +24,7 @@ function decode(row){
 }
 async function create(sql,{op,token,count},name){
  const school=op==='teach',now=Date.now(),code=generate(true)
- if(school&&(!Number.isInteger(count)||count<1||count>12))return {error:'조 수는 1~12개입니다.'}
+ if(school&&(!Number.isInteger(count)||count<1||count>maxTeams))return {error:'조 수는 1~'+maxTeams+'개입니다.'}
  const base=school?{directory:true,teacher:token,count}:empty()
  if(!school)base.players.push(hero(0,name,token,now))
  const teams=Array.from({length:school?count:0},(_,i)=>({...empty(),team:i+1,host:null,round:0}))
@@ -67,7 +67,7 @@ async function transact(tx,data,name,full=false){
  // market snapshot. Always lock in team order, including opposing purchases.
  const order=op==='arena'&&data.order
  const target=order?.to
- const other=order&&paired(order.kind)&&Number.isInteger(target)&&target>=1&&target<=12?target:team
+ const other=order&&paired(order.kind)&&Number.isInteger(target)&&target>=1&&target<=legacyTeams?target:team
  const rows=(order?await tx`with involved as materialized (
      select team,version,touched,data from woodwatch.rooms
      where code=${code} and team in (${team},${other}) order by team for update
@@ -180,7 +180,7 @@ export async function serveGame(sql,data){
  const name=String(data.name||'대원').replace(/[<>\x00-\x1f]/g,'').trim().slice(0,8)||'대원'
  if(op==='create'||op==='teach')return packReply(await create(sql,data,name))
  if(!['join','sync','leave','groups','board','manage','arena','watch'].includes(op)||
-   typeof data.code!=='string'||!/^S[A-Z2-9]{5}$/.test(data.code)||!Number.isInteger(team)||team<0||team>12)return absent
+   typeof data.code!=='string'||!/^S[A-Z2-9]{5}$/.test(data.code)||!Number.isInteger(team)||team<0||team>legacyTeams)return absent
  if(op==='sync'&&(!Number.isSafeInteger(data.packet)||data.packet<1))return {error:'요청 번호 오류'}
  // A possible elimination is rare. Release the single-team lock first,
  // then recompute it in team order so simultaneous defeats have one winner.

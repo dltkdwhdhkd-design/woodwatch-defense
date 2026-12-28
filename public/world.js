@@ -1,3 +1,6 @@
+export const maxTeams=8
+// Preserve existing seats in older rooms until the teacher ends that class.
+export const legacyTeams=12
 export const dist=(a,b={x:0,y:0})=>Math.hypot(a.x-b.x,a.y-b.y)
 export const cap=(n,min,max)=>Math.min(max,Math.max(min,n))
 export const sides=['북','동','남','서']

@@ -6,7 +6,7 @@ import {unpackReply} from '../public/wire.js'
 
 const url='http://127.0.0.1:18817'
 const uid=()=>randomBytes(16).toString('hex')
-const ids=Array.from({length:49},uid)
+const ids=Array.from({length:33},uid)
 test('Seoul service supports a complete class and isolates instructor operations',async()=>{
  let code
  const call=async(i,op,team=0,params={})=>{
@@ -17,7 +17,8 @@ test('Seoul service supports a complete class and isolates instructor operations
    assert(!data.busy)
    return unpackReply(data)
  }
- code=(await call(0,'teach',0,{count:12})).code
+ assert((await call(0,'teach',0,{count:9})).error)
+ code=(await call(0,'teach',0,{count:8})).code
  assert.match(code,/^S[A-Z2-9]{5}$/)
  try{
    const students=ids.slice(1).map((_,i)=>i+1)

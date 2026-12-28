@@ -26,7 +26,7 @@ export function waveType(day,i,total){
 export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day>=4?[7]:[]),...(day%5===0?[waveType(day,4)]:[])]
 export const values=[2,3,6]
 export const raidLimit=20
-export const raidCosts=[1,1,3,6,4,3,2,5,10]
+export const raidCosts=[1,1,3,6,4,3,2,4,10]
 export const unlockDay=[2,3,4,6,5,5,4,7,11]
 export const raidCap=day=>Math.min(raidLimit,Math.max(0,(day-1)*2))
 // Client quotes and server transactions use the same rules. The receiver's

@@ -226,14 +226,14 @@ test('classroom roles, capacity under contention, shared start, independent base
  assert.ok((await req(6,'sync',2)).gone)
  assert.ok((await req(7,'groups')).gone)
 })
-test('12 teams of four can fill and launch independently',async()=>{
+test('8 teams of four can fill and launch independently',async()=>{
  const db=database(),now=90000
  const teacher=token(9)
- const {code}=await request(db,{op:'teach',count:12,token:teacher},now)
- let joins=await Promise.all(Array.from({length:48},(_,i)=>request(db,{op:'join',code,token:i.toString(16).padStart(32,'0'),team:1+Math.floor(i/4)},now)))
+ const {code}=await request(db,{op:'teach',count:8,token:teacher},now)
+ let joins=await Promise.all(Array.from({length:32},(_,i)=>request(db,{op:'join',code,token:i.toString(16).padStart(32,'0'),team:1+Math.floor(i/4)},now)))
  assert(joins.every(r=>r.state))
  const res=await request(db,{op:'manage',team:0,cmd:'start',token:teacher,code},now+500)
- assert.equal(res.classroom.length,12)
+ assert.equal(res.classroom.length,8)
  assert(res.classroom.every(t=>t.count===4&&t.phase==='day'))
 })
 test('predicted motion agrees with server, old packets cannot roll back or teleport',async()=>{
@@ -326,13 +326,13 @@ test('manual moves, swaps at capacity and live transfers keep the base fixed',as
  assert.equal(moved.state.players.find(q=>q.id===moved.you).builds,1)
  assert((await call(1,'leave',3)).left)
 })
-test('up to 48 participants can be redistributed during an ongoing game',async()=>{
- const {admin}=await setupClass(Array(12).fill(4))
+test('up to 32 participants can be redistributed during an ongoing game',async()=>{
+ const {admin}=await setupClass(Array(8).fill(4))
  await admin('start')
  const r=await admin('shuffle',0,{scope:'active'})
- assert.equal(r.classroom.length,12)
+ assert.equal(r.classroom.length,8)
  assert(r.classroom.every(g=>g.count===4&&g.phase==='day'))
- assert.equal(new Set(r.classroom.flatMap(g=>g.names)).size,48)
+ assert.equal(new Set(r.classroom.flatMap(g=>g.names)).size,32)
 })
 test('two bidders cannot buy the same bundle, cancel returns reserved goods',async()=>{
  const {trade,admin,call}=await setupClass([1,1,1])
@@ -566,10 +566,10 @@ test('slow links pipeline state updates, reserve input capacity and back off whi
  assert.deepEqual(cadence(400,true,'night',true,true),[30,3])
  assert.deepEqual(cadence(400,true,'night',true,false),[800,1])
 })
-test('48 student classroom can send simultaneous night commands and view isolated compact frames',async()=>{
- const {call,admin}=await setupClass(Array(12).fill(4))
+test('32 student classroom can send simultaneous night commands and view isolated compact frames',async()=>{
+ const {call,admin}=await setupClass(Array(8).fill(4))
  await admin('start')
- const inputs=Array.from({length:48},(_,i)=>({student:i+1,team:1+Math.floor(i/4),seat:i%4}))
+ const inputs=Array.from({length:32},(_,i)=>({student:i+1,team:1+Math.floor(i/4),seat:i%4}))
  for(const [step,t] of [6000,12000,18000,24000,30000,36000,42000,43000,43200,43500].entries()){
    const all=await Promise.all(inputs.map(({student,team,seat})=>call(student,'sync',team,{
      packet:step+1,input:{aimX:1,aimY:0},
@@ -581,7 +581,7 @@ test('48 student classroom can send simultaneous night commands and view isolate
      assert(!('inbox' in state))
    }
  }
- for(let team=1;team<=12;team++){
+ for(let team=1;team<=8;team++){
    const r=await call(0,'watch',team,{},43500)
    const {state}=unpackReply(JSON.parse(JSON.stringify(packReply(r))))
    assert.equal(state.phase,'night')
@@ -1144,4 +1144,11 @@ test('night merchant moves clear of construction and survives the network snapsh
  assert.notDeepEqual(m.shop,original)
  const r=unpackReply(JSON.parse(JSON.stringify(packReply({state:m,you:0}))))
  assert.deepEqual(nightShop(r.state),m.shop)
+})
+test('class creation caps new rooms at eight teams with a maximum of four seats each',async()=>{
+ const db=database()
+ for(const count of [0,9,12,8.5])assert((await request(db,{op:'teach',token:token(1),count})).error)
+ const r=await request(db,{op:'teach',token:token(1),count:8})
+ assert.equal(r.classroom.length,8)
+ assert((await request(db,{op:'join',code:r.code,team:9,token:token(2)})).error)
 })

@@ -4,7 +4,7 @@ import {empty,hero,control,command,advance,DAY_ONE} from './public/sim.js'
 import {arenaRequest} from './arena.js'
 import {newBank,playing,roundReport} from './public/economy.js'
 import {studentId,studentRoom,assignments} from './roster.js'
-import {polar,dist,sites,templates} from './public/world.js'
+import {maxTeams,legacyTeams,polar,dist,sites,templates} from './public/world.js'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const generate=(seoul=false)=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(x,i)=>{
  const chars=i?alphabet:seoul?'S':alphabet.replace('S','')
@@ -68,7 +68,7 @@ function collectInputs(m,now){
 }
 async function createRoom(db,data,code,token,now,name){
  const school=data.op==='teach',count=school?data.count:0
- if(school&&(!Number.isInteger(count)||count<1||count>12))return {error:'1~12개 조 중에서 선택하세요'}
+ if(school&&(!Number.isInteger(count)||count<1||count>maxTeams))return {error:'1~'+maxTeams+'개 조 중에서 선택하세요'}
  let base=school?{directory:true,teacher:token,count}:empty()
  if(!school)base.players.push(hero(0,name,token,now))
  await db.prepare('DELETE FROM rooms WHERE touched < ?').bind(now-classTTL).run()
@@ -169,7 +169,7 @@ export function manage(root,teams,data,now){
 async function classRows(db,code,now,admin,data,change){
  for(let n=0;n<7;n++){
    const {results}=await db.prepare('SELECT code,version,data,touched FROM rooms WHERE code=? OR code BETWEEN ? AND ? ORDER BY code')
-    .bind(code,groupKey(code,1),groupKey(code,12)).all()
+    .bind(code,groupKey(code,1),groupKey(code,legacyTeams)).all()
    if(results[0]?.code!==code)return absent
    const [root,...teams]=results.map(row=>{
      const game=JSON.parse(row.data)
@@ -222,7 +222,7 @@ async function classRequest(db,data,code,token,now,meta,touched){
    const team=data.team
    if(!Number.isInteger(team)||team<0||team>meta.count)return {error:'조 번호를 확인하세요'}
    if(data.cmd==='close'){
-     await db.prepare('DELETE FROM rooms WHERE code=? OR code BETWEEN ? AND ?').bind(code,groupKey(code,1),groupKey(code,12)).run()
+     await db.prepare('DELETE FROM rooms WHERE code=? OR code BETWEEN ? AND ?').bind(code,groupKey(code,1),groupKey(code,legacyTeams)).run()
      return {closed:true}
    }
  }
@@ -283,7 +283,7 @@ export async function request(db,data,now=Date.now(),hops=0){
  const code=String(data.code||'').toUpperCase()
  if(!/^[A-Z2-9]{6}$/.test(code))return {error:'방 코드 여섯 자리를 확인하세요'}
  const team=data.team??0
- if(!Number.isInteger(team)||team<0||team>12)return absent
+ if(!Number.isInteger(team)||team<0||team>legacyTeams)return absent
  if(op==='watch')return watchTeam(db,code,team,token,now)
  if(op==='arena'&&team)return arenaRequest(db,code,data,now)
  const key=team&&!['board','groups','manage'].includes(op)?groupKey(code,team):code
