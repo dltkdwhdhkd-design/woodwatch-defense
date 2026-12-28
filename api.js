@@ -2,8 +2,8 @@ import {packReply} from './public/wire.js'
 // Class codes reserve one directory row plus one independently versioned game per team.
 import {empty,hero,control,command,advance,DAY_ONE} from './public/sim.js'
 import {arenaRequest} from './arena.js'
-import {newBank} from './public/economy.js'
-import {studentId,studentRoom,rearrange} from './roster.js'
+import {newBank,playing} from './public/economy.js'
+import {studentId,studentRoom,assignments} from './roster.js'
 import {polar,dist,sites,templates} from './public/world.js'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const generate=(seoul=false)=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(x,i)=>{
@@ -80,23 +80,136 @@ async function createRoom(db,data,code,token,now,name){
  catch(e){if(/unique|constraint/i.test(e.message))return {error:'한 번 더 방을 만들어 주세요'};throw e}
  return school?{code,classroom:await overview(db,code,now,true)}:expose(base,code,token,1,now)
 }
-async function overview(db,code,now,admin){
- const {results}=await db.prepare('SELECT code,version,data,touched FROM rooms WHERE code BETWEEN ? AND ? ORDER BY code').bind(groupKey(code,1),groupKey(code,12)).all()
- const out=[]
- for(const row of results){
-   const m=JSON.parse(row.data),live=activePlayers(m,now)
-   if(admin&&!live.length&&now-row.touched>25000&&['night','day'].includes(m.phase)){
-     const ended={...m,players:[],pings:[],phase:'lost',forfeit:true}
-     if(await writeRow(db,row.code,row.version,ended,now))Object.assign(m,ended)
-   }
-   out.push(teamCard(m,now,admin))
+function move(teams,data,now){
+ const plan=assignments(teams.map(r=>({code:r.team,data:JSON.stringify(r.game)})),data,now)
+ if(plan.error)return plan
+ const people=new Map(teams.flatMap(r=>r.game.players.map(p=>[p.token,p])))
+ for(const room of plan.rooms){
+   const r=teams.find(r=>r.team===room.team)
+   const retained=plan.plans.filter(p=>p.src===room.team&&p.dst===room.team)
+   r.game.pings=r.game.pings?.filter(sig=>retained.some(q=>q.id===sig.id))||[]
+   r.game.players=plan.plans.filter(p=>p.dst===room.team).map(dest=>{
+     const q=people.get(dest.token)
+     if(dest.src===dest.dst)return q
+     const {id,x,y}=dest
+     return {...q,id,x,y,input:{},strike:undefined,queuedStrike:undefined,life:(q.life||0)+1,credit:0}
+   })
+   delete r.game.inbox
+   r.dirty=true
  }
- return out
+}
+
+export const removedReply={gone:true,kicked:true,error:'선생님이 수업방에서 내보냈어요. 다시 참가하려면 선생님에게 요청하세요.'}
+export const blocked=(root,token)=>root?.removed?.some(x=>x.token===token)
+export function rosterReply(root,teams,code,now){
+ return {code,classroom:teams.map(r=>teamCard(r.game,now,true)),
+   removed:(root.removed||[]).map(({id,name,team})=>({id,name,team}))}
+}
+export function settle(teams,now){
+ const started=teams.filter(r=>r.game.phase!=='lobby')
+ if(started.some(r=>r.game.phase==='won'))return
+ for(const r of started){
+   if(playing(r.game)&&!activePlayers(r.game,now).length){
+     Object.assign(r.game,{players:[],pings:[],phase:'lost',forfeit:true})
+     r.touched=now;r.dirty=true
+   }
+ }
+ const alive=started.filter(r=>playing(r.game))
+ if(started.length<2||alive.length!==1)return
+ const winner=alive[0]
+ winner.game.phase='won'
+ for(const r of started){
+   r.game.champion=winner.team
+   delete r.game.inbox
+   r.touched=now;r.dirty=true
+ }
+}
+export function manage(root,teams,data,now){
+ const {cmd,team}=data
+ if(cmd==='kick'){
+   const r=teams.find(t=>t.team===team)
+   const person=r?.game.players.find(p=>studentId(p)===data.student)
+   if(!person)return {error:'학생 명단이 바뀌었어요. 다시 선택하세요.'}
+   root.removed??=[]
+   root.removed.push({id:crypto.randomUUID(),token:person.token,name:person.name,team})
+   keepPlayers(r.game,p=>p!==person)
+   if(r.game.inbox)delete r.game.inbox['p'+person.id]
+   r.dirty=true
+   return
+ }
+ if(cmd==='allow'){
+   if(!root.removed?.some(p=>p.id===data.student))return {error:'이미 해제된 학생입니다.'}
+   root.removed=root.removed.filter(p=>p.id!==data.student)
+   return
+ }
+ if(cmd==='shuffle'||cmd==='move')return move(teams,data,now)
+ const ended=teams.filter(r=>finished(r.game))
+ const anyLive=teams.some(r=>playing(r.game))
+ if(cmd==='start'){
+   if(ended.length&&!anyLive)return {error:'다음 경기를 먼저 준비하세요.'}
+   const ready=teams.filter(r=>(!team||team===r.team)&&r.game.phase==='lobby'&&activePlayers(r.game,now).length)
+   if(!ready.length)return {error:'시작할 수 있는 조가 없어요'}
+   for(const r of ready){
+     r.game.phase='day';r.game.left=DAY_ONE;r.touched=now;r.dirty=true
+   }
+ }else if(cmd==='next'||cmd==='reset'){
+   if(anyLive||!ended.length||cmd==='reset'&&(ended.length>1||ended[0].team!==team))
+     return {error:'경기가 끝난 뒤 다음 경기를 준비할 수 있어요.'}
+   for(const r of ended){
+     const m=r.game
+     r.game={...empty(),host:null,team:r.team,round:(m.round||0)+1,
+       players:activePlayers(m,now).map(p=>({...hero(p.id,p.name,p.token,p.seen),ack:p.ack,sid:p.sid}))}
+     r.touched=now;r.dirty=true
+   }
+ }else return {error:'명령을 확인하세요'}
+}
+
+// Management, class results and the last hit commit together. A version
+// mismatch retries from fresh state instead of overwriting a student's turn.
+async function classRows(db,code,now,admin,data,change){
+ for(let n=0;n<7;n++){
+   const {results}=await db.prepare('SELECT code,version,data,touched FROM rooms WHERE code=? OR code BETWEEN ? AND ? ORDER BY code')
+    .bind(code,groupKey(code,1),groupKey(code,12)).all()
+   if(results[0]?.code!==code)return absent
+   const [root,...teams]=results.map(row=>{
+     const game=JSON.parse(row.data)
+     return {...row,game,team:game.team||0}
+   })
+   if(!admin)return {code,classroom:teams.map(r=>teamCard(r.game,now,false))}
+   if(data&&root.game.teacher!==data.token)return denied
+   if(change){
+     const r=teams.find(t=>t.team===change.team)
+     if(!r||r.version!==change.version)return {retry:true}
+     r.game=change.game;r.touched=now;r.dirty=true
+   }
+   if(data){
+     const error=manage(root.game,teams,data,now)
+     if(error)return {...rosterReply(root.game,teams,code,now),...error}
+     root.dirty=true;root.touched=now
+   }
+   settle(teams,now)
+   const list=[root,...teams]
+   if(!list.some(r=>r.dirty))return rosterReply(root.game,teams,code,now)
+   const edits=list.map(r=>[r.code,r.version,r.game.phase,r.touched,r.dirty?JSON.stringify(r.game):null])
+   const res=await db.prepare(`WITH edits AS MATERIALIZED (
+       SELECT json_extract(value,'$[0]') AS k,json_extract(value,'$[1]') AS rev,
+              json_extract(value,'$[3]') AS tick,json_extract(value,'$[4]') AS body FROM json_each(?)),
+     ok AS MATERIALIZED (SELECT count(*) AS n FROM rooms JOIN edits ON code=k AND version=rev)
+     UPDATE rooms SET version=version+1,touched=(SELECT tick FROM edits WHERE k=code),
+       data=(SELECT body FROM edits WHERE k=code)
+     WHERE code IN (SELECT k FROM edits WHERE body IS NOT NULL) AND (SELECT n FROM ok)=?`)
+      .bind(JSON.stringify(edits),list.length).run()
+   if(res.meta.changes)return rosterReply(root.game,teams,code,now)
+ }
+ return {busy:true,error:'상태가 바뀌었어요. 잠시 후 다시 시도하세요.'}
+}
+async function overview(db,code,now,admin){
+ return (await classRows(db,code,now,admin)).classroom
 }
 export function teamCard(m,now,admin){
    const live=activePlayers(m,now)
    const item={id:m.team,count:live.length,phase:m.phase}
-   if(admin)Object.assign(item,{names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??30,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
+   if(admin)Object.assign(item,{names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??10,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
    return item
 }
 async function classRequest(db,data,code,token,now,meta,touched){
@@ -112,32 +225,9 @@ async function classRequest(db,data,code,token,now,meta,touched){
      await db.prepare('DELETE FROM rooms WHERE code=? OR code BETWEEN ? AND ?').bind(code,groupKey(code,1),groupKey(code,12)).run()
      return {closed:true}
    }
-   if(data.cmd==='shuffle'||data.cmd==='move'){
-     const failure=await rearrange(db,code,data,now)
-     if(failure)return {...failure,classroom:await overview(db,code,now,true)}
-   }else if(data.cmd==='start'){
-     // One SQL update gives every occupied lobby the same starting instant.
-     const r=await db.prepare(`UPDATE rooms SET version=version+1,touched=?,
-       data=json_set(data,'$.phase','day','$.left',?)
-       WHERE code BETWEEN ? AND ? AND json_extract(data,'$.phase')='lobby'
-       AND EXISTS(SELECT 1 FROM json_each(rooms.data,'$.players') WHERE json_extract(value,'$.seen')>?)`)
-       .bind(now,DAY_ONE,groupKey(code,team||1),groupKey(code,team||meta.count),now-25000).run()
-     if(!r.meta.changes)return {error:'시작할 수 있는 조가 없어요'}
-   }else if(data.cmd==='reset'&&team){
-     const key=groupKey(code,team)
-     let saved=false
-     for(let i=0;i<6;i++){
-       const row=await loadRow(db,key)
-       if(!row)return absent
-       const old=JSON.parse(row.data)
-       if(!finished(old))return {error:'게임이 끝난 조만 다시 준비할 수 있어요'}
-       const next={...empty(),host:null,team,round:old.round+1,players:activePlayers(old,now).map(p=>({...hero(p.id,p.name,p.token,p.seen),ack:p.ack,sid:p.sid}))}
-       if(await writeRow(db,key,row.version,next,now)){saved=true;break}
-     }
-     if(!saved)return {error:'잠시 후 다시 시도하세요'}
-   }else return {error:'명령을 확인하세요'}
  }
- return {code,classroom:await overview(db,code,now,admin)}
+ if(data.op==='join'&&blocked(meta,token))return removedReply
+ return classRows(db,code,now,admin,data.op==='manage'?data:null)
 }
 // Preserve existing casual matches when a player refreshes after the update.
 function extendMap(m){
@@ -174,7 +264,7 @@ async function watchTeam(db,code,team,token,now){
 export function watchView(row,team,now){
  const game=JSON.parse(row.data)
  extendMap(game)
- const {phase,day,clock,survived,left,count,total,round,kills,build,pieces,enemies,effects,stock,forfeit}=game
+ const {phase,day,clock,survived,left,count,total,round,kills,build,pieces,enemies,effects,stock,forfeit,champion}=game
  const players=game.players.map(p=>{
    const {id,name,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
    const online=now-p.seen<6000
@@ -182,7 +272,7 @@ export function watchView(row,team,now){
      moving:online&&!!(p.input.x||p.input.y||p.input.goal)}
  })
  return {version:row.version,state:{team,phase,day,clock,survived,left,count,total,round,kills,build,
-   pieces,enemies,effects,stock,players,forfeit,gear:game.gear,pings:game.pings,gold:game.bank?.gold??30,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
+   pieces,enemies,effects,stock,players,forfeit,champion,gear:game.gear,pings:game.pings,gold:game.bank?.gold??10,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
 }
 export async function request(db,data,now=Date.now(),hops=0){
  if(!data||!['create','join','sync','leave','teach','board','groups','manage','arena','watch'].includes(data.op))return {error:'잘못된 요청'}
@@ -229,6 +319,10 @@ export async function request(db,data,now=Date.now(),hops=0){
        return request(db,{...data,team:dest.team},now,hops+1)
      }
    }
+   if(!p&&m.team&&op!=='leave'){
+     const root=await loadRow(db,code)
+     if(root&&blocked(JSON.parse(root.data),token))return removedReply
+   }
    if(!p&&op==='join'){
      if(m.team&&finished(m))return {error:'게임이 끝난 조입니다'}
      if(m.players.length>=4)return {error:'이미 네 명이 참여한 조입니다'}
@@ -270,6 +364,12 @@ export async function request(db,data,now=Date.now(),hops=0){
      }
    }
    if(op==='join'||op==='leave')delete m.inbox
+   if(m.team&&(op==='leave'||!wasFinished&&finished(m))){
+     const batch=await classRows(db,code,now,true,null,{team,version:row.version,game:m})
+     if(batch.retry)continue
+     if(!batch.classroom)return batch
+     return op==='leave'?{left:true}:expose(m,code,token,row.version+1,now)
+   }
    const saved=(m.players.length||m.team)?await writeRow(db,key,row.version,m,now):
        (await db.prepare('DELETE FROM rooms WHERE code=? AND version=?').bind(key,row.version).run()).meta.changes
    if(saved)return op==='leave'?{left:true}:expose(m,code,token,row.version+1,now)

@@ -396,6 +396,39 @@ function drawPlayer(p,t,clock,isLocal,options,m){
 }
 
 function specialMonster(type,t,bob,walk,wind){
+ if(type===7||type===8){
+   const boss=type===8,beat=Math.sin(t*Math.PI*2*(boss?1:2)),tip=round(beat*10)
+   const hide=boss?'#bd343b':'#208885',wing=boss?'#7d2042':'#245976'
+   const lit=boss?'#ff8c36':'#67ffe1',horn=boss?'#ffe771':'#cafff4'
+   g.translate(0,-31-round(beat*3))
+   if(!boss)g.scale(.78,.78)
+   for(const d of [-1,1]){
+     g.save();g.scale(d,1)
+     poly([5,-6,16,-28,25,-34+tip,48,-24+tip,51,6+tip,40,-2+tip,35,9+tip,26,1+tip,16,14,5,6],ink)
+     poly([7,-4,18,-26,25,-31+tip,46,-22+tip,48,1+tip,39,-5+tip,34,5+tip,25,-3+tip,15,10,6,4],wing)
+     for(const [u,v] of [[7,1],[25,-3+tip],[39,-6+tip],[47,-21+tip]]){
+       line(24,-28+tip,u,v,hide,3);line(24,-28+tip,u,v,lit)
+     }
+     poly([18,-25+tip,24,-39+tip,26,-27+tip],horn)
+     frame(6,8,9,12,hide,ink,2)
+     for(const x of [7,12])box(x,17,3,5,horn)
+     g.restore()
+   }
+   oval(0,0,15,21,ink);oval(0,0,13,19,hide)
+   for(let j=0;j<4;j++)box(-7+j,4+4*j,15-2*j,3,lit)
+   for(const d of [-1,1]){
+     poly([d*5,-15,d*21,-38,d*18,-16,d*13,-6],ink)
+     poly([d*9,-16,d*18,-31,d*15,-14],horn)
+   }
+   if(boss)for(let i=-1;i<=1;i++)poly([i*7-5,-21,i*8,-33+(i?4:0),i*7+5,-21],lit)
+   frame(-15,-23,31,21,hide,ink,2);box(-12,-21,24,3,lit)
+   for(const x of [-11,4]){box(x,-14,8,6,ink);box(x+2,-13,4,4,'#ffffa8')}
+   frame(-10,-7,21,13,wind?ink:hide,ink,2)
+   if(wind)oval(0,1,7,5,boss?'#ff731d':'#2acfcd')
+   for(const x of [-8,6])box(x,-5,3,5,horn)
+   if(boss&&wind)flame(0,7,t)
+   return
+ }
  if(type===6){
    // The wing tips move above and below the hinge while the body hovers.
    const beat=Math.sin(t*Math.PI*4),tip=round(beat*10)
@@ -847,7 +880,7 @@ const iconFns={
 }
 const icons={}
 for(let [key,[sz,fn]] of Object.entries(iconFns))icons[key]=paint(sz,sz,fn).toDataURL()
-for(let i=0;i<7;i++)icons['unit'+i]=paint(60,60,()=>place(i===5?24:i===4?27:i===6?30:34,i===0?49:57,()=>monster(i,0,0),[1.7,1.5,1.02,.70,1.04,1.12,1.02][i])).toDataURL()
+for(let i=0;i<9;i++)icons['unit'+i]=paint(60,60,()=>place(i===5?24:i===4?27:i>=6?30:34,i>=7?45:i===0?49:57,()=>monster(i,0,0),[1.7,1.5,1.02,.70,1.04,1.12,1.02,.71,.56][i])).toDataURL()
 const symbol=(id,size=20)=>'<img draggable="false" width="'+size+'" height="'+size+'" src="'+icons[id]+'" alt="">'
 icons.forge=paint(36,36,()=>{
  frame(6,29,24,6,'#925331');frame(11,23,14,8,'#546382')
@@ -1043,15 +1076,17 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
      const a=e.aim,shot=cap(1-a.left/.22,0,1)
      g.save();g.strokeStyle='#ff9c64';g.lineWidth=1.5;g.setLineDash([4,4])
      g.beginPath();g.moveTo(x,y-16);g.lineTo(a.x,a.y);g.stroke()
-     g.setLineDash([]);g.strokeStyle='#ff533b';g.beginPath();g.arc(a.x,a.y,15,0,Math.PI*2);g.stroke()
+     g.setLineDash([]);g.strokeStyle='#ff533b';g.beginPath();g.arc(a.x,a.y,e.type===8?46:15,0,Math.PI*2)
+     if(e.type===8){g.fillStyle='#ff48194a';g.fill();g.lineWidth=3}
+     g.stroke()
      g.restore()
      if(shot)star(x+(a.x-x)*shot,y-16+(a.y-y+16)*shot,'#ffdf65',5)
    }
-   oval(x,y,[13,15,17,19,17,12,9][e.type],3,'#1b172977')
+   oval(x,y,[13,15,17,19,17,12,9,17,24][e.type],3,'#1b172977')
    let pose=Math.floor((t+e.id)*12)%12,wind=e.aim||e.cd>.98?1:0
    cached('enemy'+e.type+'-'+pose+'-'+wind,106,100,x-53,y-86,()=>monster(e.type,53,86,pose/12,true,wind))
-   textBar(x,y-[27,40,57,81,54,48,52][e.type],22+Math.min(3,e.type)*5,e.hp,e.max,'#ff6753')
-   if(e.raid!=null)star(x-17,y-[25,38,55,79,52,46,50][e.type],'#ffcf3f',4)
+   textBar(x,y-[27,40,57,81,54,48,52,67,84][e.type],22+Math.min(3,e.type)*5,e.hp,e.max,'#ff6753')
+   if(e.raid!=null)star(x-17,y-[25,38,55,79,52,46,50,65,82][e.type],'#ffcf3f',4)
    if(e.frost>0){
      oval(x,y+1,12+e.type*2,3,'#79f3ff9a')
      star(x-9,y-5,'#cdfeff',4);star(x+6,y,'#82fcff',3)
@@ -1079,6 +1114,10 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    }else if(type==='smash'||type==='forge'){
      const radius=6+elapsed*36
      for(let j=0;j<9;j++)star(u+Math.cos(j*.698)*radius,v-9+Math.sin(j*.698)*radius,type==='forge'?'#7bf6ff':'#ff8935',3)
+   }else if(type==='breath'&&elapsed<.55){
+     const k=cap(elapsed*3,0,1)
+     line(x,y-28,u,v,'#ff562d',5);line(x,y-28,u,v,'#ffefa2',2)
+     for(let j=0;j<18;j++)flame(u+Math.cos(j*.349)*45*k,v+Math.sin(j*.349)*45*k,t+j)
    }else if(type==='bolt'){
      const d=cap(elapsed*8,0,1)
      line(x+(u-x)*d,y-16+(v-y+16)*d,u,v,'#ffc462',2)

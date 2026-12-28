@@ -5,9 +5,9 @@ import {colors} from './world.js'
 // The directory has its own session. A shared invitation never carries teacher authority.
 export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,toast}){
  const $=id=>document.getElementById(id),root=$('classroom')
- let stopWatching=null
+ let stopWatching=null,removed=[]
  let code='',key='',groups=[],admin=false,session=0,revision=0,saving=false,checking=false
- const states={day:'낮',night:'밤',lobby:'대기',won:'방어 성공',lost:'기지 함락'}
+ const states={day:'낮',night:'밤',lobby:'대기',won:'우승',lost:'기지 함락'}
  const finished=g=>['won','lost'].includes(g.phase)
  const startable=g=>g.count>0&&g.phase==='lobby'
  const schoolURL=()=>gameURL(code)
@@ -60,7 +60,8 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      }
    }
  }
- function open(room,token,teacher,initial=[]){
+ function open(room,token,teacher,initial=[],excluded=[]){
+   removed=excluded
    session++;revision=0;checking=false;saving=false
    code=room;key=token;admin=teacher;groups=initial
    history.replaceState({},'',gameURL(code,admin))
@@ -68,10 +69,10 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      '<div class="classCode"><div><span>학생 입장 코드'+(inSeoul(code)?' · 서울':'')+'</span><b>'+code+'</b></div><div class="inviteTools"><button class="mini" id="showQR">입장 QR</button><button class="blue" id="copyClass">초대 링크 복사</button></div></div>'+
      '<input id="schoolLink" hidden readonly aria-label="수업 초대 링크">'+
      '<div class="row toolbar"><strong id="classTotal"></strong><button id="mixTeams" class="blue" disabled>'+glyph('shuffle',18)+'조 섞기</button><button id="allStart" class="gold" disabled>'+glyph('play',16)+'전체 시작</button></div>'+
-     '<div class="row rosterTip"><span>조 카드를 눌러 관전하고, 이름을 눌러 학생을 이동하세요.</span><strong id="leading"></strong></div>':
+     '<div class="row rosterTip"><span>조 카드를 눌러 관전하고, 이름을 눌러 이동·추방하세요.</span><strong id="leading"></strong></div>':
      '<div class="studentInfo"><strong>'+safe(name())+'</strong> · '+code+'</div><p>우리 조를 선택하세요. 한 조는 최대 4명입니다.</p>'
    const bottom=admin?
-     '<div class="row adminFoot"><span>학생이 있는 대기 조만 시작됩니다. 교사 탭을 유지하세요.</span><button id="finishClass">수업 종료</button></div>':
+     '<div id="removedList"></div><div class="row adminFoot"><span>학생이 있는 대기 조만 시작됩니다. 교사 탭을 유지하세요.</span><button id="finishClass">수업 종료</button></div>':
      '<button class="plain" id="backToCode">돌아가기</button>'
    show(admin?'수업 관리':'모둠 선택',top+'<div id="classError" class="error" role="status"></div><div id="groups" class="'+(admin?'adminGrid':'studentGrid')+'"></div>'+bottom)
    if(admin){
@@ -98,13 +99,32 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
        try{await navigator.clipboard.writeText(schoolURL());toast('학생 초대 링크를 복사했어요')}
        catch{const input=$('schoolLink');input.hidden=false;input.value=schoolURL();input.select()}
      }
+     $('removedList').onclick=e=>{
+       const b=e.target.closest('[data-allow]')
+       if(b&&!saving)manage('allow',0,{student:b.dataset.allow})
+     }
      $('mixTeams').onclick=()=>editTeams()
-     $('allStart').onclick=()=>manage('start',0)
+     $('allStart').onclick=()=>{
+       if($('allStart').dataset.cmd==='next'){
+         const dialog=document.createElement('dialog')
+         dialog.className='arrange'
+         dialog.innerHTML='<h2>다음 경기 준비</h2><p>이번 경기 결과와 기지를 초기화하고 조 편성은 유지할까요?</p><div class="actions"><button class="plain">취소</button><button class="gold" data-next>준비하기</button></div>'
+         root.appendChild(dialog)
+         dialog.onclick=e=>{
+           const b=e.target.closest('button')
+           if(!b)return
+           dialog.close()
+           if(b.hasAttribute('data-next'))manage('next',0)
+         }
+         dialog.onclose=()=>dialog.remove()
+         dialog.showModal()
+       }else manage('start',0)
+     }
      $('finishClass').onclick=()=>{
        const foot=$('finishClass').parentNode
        foot.innerHTML='<span>모든 조의 게임과 기록을 지우고 종료할까요?</span><button id="keepClass">취소</button><button id="endNow">종료 확인</button>'
        $('endNow').onclick=()=>manage('close',0)
-       $('keepClass').onclick=()=>open(code,key,true,groups)
+       $('keepClass').onclick=()=>open(code,key,true,groups,removed)
      }
    }else $('backToCode').onclick=()=>{if(!saving)hide()}
    $('groups').onclick=async e=>{
@@ -131,7 +151,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    const source=groups.find(g=>g.id===from),picked=source?.members.find(p=>p.id===person)
    const popup=document.createElement('dialog')
    popup.className='arrange';root.appendChild(popup)
-   const head='<div class="row"><h2>'+(picked?'학생 이동 · '+safe(picked.name):'조 섞기')+'</h2><button aria-label="닫기" class="mini" id="backRoster">'+glyph('cross')+'</button></div>'
+   const head='<div class="row"><h2>'+(picked?'학생 관리 · '+safe(picked.name):'조 섞기')+'</h2><button aria-label="닫기" class="mini" id="backRoster">'+glyph('cross')+'</button></div>'
    let content=''
    if(!picked){
      content='<p>학생을 무작위로 섞어 조별 인원 차이가 한 명 이내가 되도록 배정해요. 기지와 창고는 각 조에 남아요.</p>'
@@ -145,18 +165,27 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
          '</p><button class="gold wide" data-scope="'+scope+'" '+(total<2||n<2?'disabled':'')+'>'+label+' 섞기</button></div>'
      }
    }else{
-     content='<p>'+source.id+'조 <strong>'+safe(picked.name)+'</strong> 학생이 들어갈 조를 고르세요. 정원이 찬 조는 다른 학생과 교환할 수 있어요. 개인 배낭과 기록은 유지됩니다.</p>'
+     content='<div class="kickRow"><span>'+source.id+'조 · '+(picked.seat+1)+'번 자리</span><button data-kick class="dangerBtn">추방</button></div>'
+     if(!finished(source)){
+     content+='<p>'+source.id+'조 <strong>'+safe(picked.name)+'</strong> 학생이 들어갈 조를 고르세요. 정원이 찬 조는 다른 학생과 교환할 수 있어요. 개인 배낭과 기록은 유지됩니다.</p>'
      const others=groups.filter(g=>g.id!==from&&!finished(g))
      content+=others.map(g=>'<div class="dest"><div class="row"><b>'+g.id+'조　'+g.count+'/4 · '+states[g.phase]+'</b>'+
        (g.count<4?'<button class="blue" data-to="'+g.id+'">'+g.id+'조로 이동</button>':'<span>정원 마감</span>')+
        '</div><div class="swaps">'+g.members.map(p=>'<button class="mini" data-to="'+g.id+'" data-swap="'+p.id+'">'+safe(p.name)+' · 교환</button>').join('')+'</div></div>').join('')||'<p>이동할 다른 조가 없습니다.</p>'
+     }
    }
    popup.innerHTML=head+content
    popup.onclose=()=>popup.remove()
    popup.onclick=e=>{
      const b=e.target.closest('button')
      if(!b)return
+     if(b.hasAttribute('data-kick')){
+       popup.innerHTML='<h2>추방 확인</h2><p>'+from+'조 '+(picked.seat+1)+'번 자리 <strong>'+safe(picked.name)+'</strong> 학생을 수업방에서 내보낼까요?</p><p>이 학생의 현재 접속은 재입장 허용 전까지 차단돼요.'+
+         (source.count===1&&!finished(source)&&source.phase!=='lobby'?' 조의 마지막 학생이라 이 조는 탈락합니다.':'')+'</p><div class="actions"><button class="plain">취소</button><button class="dangerBtn" data-confirm>추방 확인</button></div>'
+       popup.scrollTop=0;popup.querySelector('.plain').focus();return
+     }
      popup.close()
+     if(b.hasAttribute('data-confirm'))manage('kick',from,{student:person})
      if(b.dataset.scope)manage('shuffle',0,{scope:b.dataset.scope})
      if(b.dataset.to)manage('move',from,{student:person,to:Number(b.dataset.to),swap:b.dataset.swap})
    }
@@ -165,12 +194,18 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
  function paint(){
    if(!groups.length)return
    const ranking=standings(groups)
+   const live=ranking.filter(g=>!finished(g)),winner=ranking.find(g=>g.phase==='won')
+   const ended=ranking.length>0&&!live.length
    if(admin){
      const count=groups.reduce((a,g)=>a+g.count,0)
      $('classTotal').textContent='학생 '+count+'명 · '+groups.length+'개 조'
      $('mixTeams').disabled=saving||groups.filter(g=>!finished(g)).length<2
-     $('leading').textContent=ranking.length?(ranking.some(g=>!finished(g))?'최장 생존 ':'최종 1위 ')+ranking.filter(g=>g.rank===1).map(g=>g.id+'조').join(' · ')+'　'+duration(ranking[0].time):''
-     $('allStart').disabled=saving||!groups.some(startable)
+     $('leading').textContent=winner?winner.id+'조 우승!':ended?'경기 종료':live.length?'생존 '+live.length+'개 조':''
+     $('allStart').dataset.cmd=ended?'next':'start'
+     $('allStart').textContent=ended?'다음 경기 준비':'전체 시작'
+     $('allStart').disabled=saving||(!ended&&!groups.some(startable))
+     const list=$('removedList'),entries=removed.map(p=>'<div class="kickRow"><span>'+p.team+'조 · '+safe(p.name)+'</span><button class="mini" data-allow="'+p.id+'">재입장 허용</button></div>').join('')
+     if(list.last!==entries){list.last=entries;list.innerHTML=entries?'<h3>추방한 학생</h3>'+entries:''}
    }
    const html=groups.map(g=>{
      const full=g.count>=4,status=g.forfeit?'전원 퇴장':states[g.phase]
@@ -179,11 +214,11 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      const watch=admin?'<button class="mini watchButton" aria-label="'+g.id+'조 관전">관전</button>':''
      const top='<div class="row"><b>'+g.id+'조</b><span>'+g.count+' / 4</span>'+watch+'</div><div class="seats">'+seats+'</div>'
      if(!admin)return '<button data-team="'+g.id+'" class="teamCard" '+(full||finished(g)?'disabled':'')+'>'+top+'<strong>'+label+'</strong></button>'
-     const action=finished(g)?'<button class="mini" data-cmd="reset" data-team="'+g.id+'">다시 준비</button>':
-       g.phase==='lobby'?'<button class="mini" data-cmd="start" data-team="'+g.id+'" '+(startable(g)?'':'disabled')+'>조 시작</button>':'<b>'+g.kills+' 처치</b>'
+     const action=finished(g)?'<b>'+g.kills+' 처치</b>':
+       g.phase==='lobby'?'<button class="mini" data-cmd="start" data-team="'+g.id+'" '+(startable(g)&&!ended?'':'disabled')+'>조 시작</button>':'<b>'+g.kills+' 처치</b>'
      const place=ranking.find(t=>t.id===g.id)
-     const members=g.members?.map(p=>'<button class="studentName" data-team="'+g.id+'" data-person="'+p.id+'" title="조 이동 · '+safe(p.name)+'" '+(finished(g)||saving?'disabled':'')+'><i style="background:'+colors[p.seat]+'"></i>'+safe(p.name)+'</button>').join('')
-     return '<article class="teamCard" data-cmd="watch" data-team="'+g.id+'">'+top+'<div class="names">'+(members||'참가 대기 중')+'</div>'+
+     const members=g.members?.map(p=>'<button class="studentName" data-team="'+g.id+'" data-person="'+p.id+'" title="이동·추방 · '+safe(p.name)+'" '+(saving?'disabled':'')+'><i style="background:'+colors[p.seat]+'"></i>'+safe(p.name)+'</button>').join('')
+     return '<article class="teamCard '+(g.phase==='won'?'victor':'')+'" data-cmd="watch" data-team="'+g.id+'">'+top+'<div class="names">'+(members||'참가 대기 중')+'</div>'+
        (place?'<div class="row rankLine"><strong>'+place.rank+'위 · '+duration(g.time)+'</strong><span>'+g.gold+' 금화</span></div>':'')+
        '<div class="row hpLine"><span>기지 Lv.'+g.level+'</span><span>'+g.hp+' / '+g.max+'</span></div><div class="meter"><i style="width:'+(100*g.hp/g.max)+'%"></i></div>'+
        '<div class="row teamFoot"><strong>'+(g.phase==='lobby'?status:g.day+'일차 '+status)+'</strong>'+action+'</div></article>'
@@ -204,6 +239,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
        else error(r.error)
        return
      }
+     if(r.removed)removed=r.removed
      if(r.classroom){groups=r.classroom;paint()}
      if($('classError')?.textContent==='다시 연결 중…')error('')
    }catch{if(s===session)error('다시 연결 중…')}
@@ -218,8 +254,12 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      if(s!==session)return
      if(r.closed){local('teacher.'+code,'');local('lastClass','');hide();toast('수업을 종료했어요');return}
      if(r.error||!r.classroom)error(r.error||'명단을 확인하고 다시 시도하세요.')
+     else if(cmd==='kick')toast('학생을 추방했어요. 아래에서 재입장을 허용할 수 있어요.')
+     else if(cmd==='allow')toast('재입장을 허용했어요.')
+     else if(cmd==='next')toast('다음 경기 준비 완료')
      else if(cmd==='shuffle')toast('조를 고르게 섞었어요')
      else if(cmd==='move')toast(params.swap?'두 학생을 교환했어요':params.to+'조로 이동했어요')
+     if(r.removed)removed=r.removed
      if(r.classroom)groups=r.classroom
    }catch{if(s===session)error('연결을 확인하고 다시 시도하세요')}
    finally{if(s===session){saving=false;paint()}}

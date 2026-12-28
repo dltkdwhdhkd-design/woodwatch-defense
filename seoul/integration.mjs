@@ -108,3 +108,34 @@ test('protected-day raid attempts and competing buyers commit only once and pres
    assert.deepEqual(states[0].teams.map(t=>t.received),[0,0,0])
  }finally{await ask(0,'manage',{cmd:'close'})}
 })
+
+test('instructor removal, readmission, victory and new round work in a live classroom',async()=>{
+ const keys=Array.from({length:4},uid)
+ let code
+ const ask=async(i,op,team,body={})=>{
+   const params={code,team,token:keys[i],op,...body}
+   const r=await (await fetch(url,{method:'POST',body:JSON.stringify(params)})).json()
+   assert(!keys.some(t=>JSON.stringify(r).includes(t)))
+   assert(!r.busy)
+   return unpackReply(r)
+ }
+ code=(await ask(0,'teach',0,{count:3})).code
+ try{
+   for(const i of [1,2])await ask(i,'join',i)
+   const board=await ask(0,'manage',0,{cmd:'start'})
+   const student=board.classroom[0].members[0].id
+   assert((await ask(2,'manage',1,{cmd:'kick',student})).error)
+   const result=await ask(0,'manage',1,{cmd:'kick',student})
+   assert.deepEqual(result.classroom.map(g=>g.phase),['lost','won','lobby'])
+   assert((await ask(1,'sync',1,{packet:1})).kicked)
+   assert((await ask(1,'join',3)).kicked)
+   assert.equal((await ask(0,'watch',2)).state.champion,2)
+   assert.equal((await ask(2,'sync',2,{packet:1})).state.phase,'won')
+   assert.equal((await ask(0,'board',0)).removed.length,1)
+   await ask(0,'manage',0,{cmd:'next'})
+   assert((await ask(1,'join',1)).kicked)
+   await ask(0,'manage',0,{cmd:'allow',student:result.removed[0].id})
+   assert.equal((await ask(1,'join',1)).state.phase,'lobby')
+   assert.equal((await ask(0,'manage',0,{cmd:'start'})).classroom[1].phase,'day')
+ }finally{await ask(0,'manage',0,{cmd:'close'})}
+})

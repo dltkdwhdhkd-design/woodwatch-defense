@@ -68,7 +68,7 @@ test('simultaneous collection of one pile and simultaneous spending cannot dupli
  assert.equal(state.pieces.length,1)
  assert.deepEqual(state.stock,[39,16,2])
 })
-test('a prepared team can survive all five nights, then restart',()=>{
+test('a prepared team continues past night five and can restart after defeat',()=>{
  let m=empty()
  for(let i=0;i<4;i++)m.players.push(hero(i,'A'+i,token(i),100))
  command(m,m.players[0],{cmd:'start',seq:1})
@@ -112,7 +112,8 @@ test('a prepared team can survive all five nights, then restart',()=>{
      advance(m,.1)
    }
  }
- assert.equal(m.phase,'won')
+ assert.equal(m.day,6);assert.equal(m.phase,'day')
+ m.pieces=[];advance(m,220);assert.equal(m.phase,'lost')
  command(m,m.players[0],{cmd:'again',seq:m.players[0].ack+1})
  assert.equal(m.phase,'lobby')
  assert.equal(m.players.length,4)
@@ -895,4 +896,110 @@ test('both teams must unlock a unit and all senders share the recipient limit',a
  const result=await Promise.all([1,2,3].map(i=>trade(i,i,'raid',{to:4,type:0,n:1})))
  assert.equal(result.filter(r=>r.message).length,2)
  assert.equal((await call(4,'sync',4)).state.bank.queue.length,2)
+})
+test('teacher kick blocks only the removed participant across teams and allows readmission',async()=>{
+ const {call,admin,auth}=await setupClass([2,1])
+ const teacher=await call(0,'board'),student=teacher.classroom[0].members[0].id
+ assert((await call(2,'manage',1,{cmd:'kick',student})).error)
+ const result=await admin('kick',1,{student})
+ assert.equal(result.classroom[0].count,1)
+ assert.equal(result.removed.length,1)
+ assert(!JSON.stringify(result).includes(auth(1)))
+ assert(!(await call(2,'groups')).removed)
+ for(const [op,team] of [['join',0],['join',2],['sync',1]])assert((await call(1,op,team)).kicked)
+ assert((await call(1,'arena',1)).error)
+ assert((await admin('kick',1,{student})).error)
+ await admin('allow',0,{student:result.removed[0].id})
+ assert.equal((await call(1,'join',2)).state.team,2)
+})
+test('only participating teams count, the survivor wins once and the same classroom can play again',async()=>{
+ const {call,admin}=await setupClass([1,1,0])
+ const first=await admin('start',1)
+ assert.equal(first.classroom[0].phase,'day')
+ assert.equal((await call(0,'board')).classroom[0].phase,'day')
+ await admin('start',2)
+ assert((await admin('next')).error)
+ await call(1,'leave',1)
+ const results=(await call(0,'board')).classroom
+ assert.deepEqual(results.map(r=>r.phase),['lost','won','lobby'])
+ const winner=(await call(2,'sync',2,{},5000)).state
+ assert.equal(winner.champion,2);assert.equal(winner.phase,'won')
+ const view=unpackReply(JSON.parse(JSON.stringify(packReply(await call(0,'watch',1)))))
+ assert.equal(view.state.champion,2)
+ assert.equal(standings(results)[0].id,2)
+ assert.equal(standings(results)[1].rank,2)
+ const next=await admin('next')
+ assert(next.classroom.every(r=>r.phase==='lobby'))
+ assert.equal((await call(2,'sync',2)).state.champion,undefined)
+ assert.equal((await admin('start')).classroom[1].phase,'day')
+})
+test('a fallen base ends the contest immediately even without instructor polling',async()=>{
+ const {call,admin,db,code}=await setupClass([1,1])
+ await admin('start')
+ const old=db.prepare('SELECT data FROM rooms WHERE code=?').bind(code+':01').first()
+ const m=JSON.parse(old.data)
+ Object.assign(m,{phase:'night',count:1,total:1,enemies:[dummy(88,0,15)]})
+ m.build[0].hp=1
+ db.prepare('UPDATE rooms SET data=? WHERE code=?').bind(JSON.stringify(m),code+':01').run()
+ const end=await call(1,'sync',1,{packet:1},100)
+ assert.equal(end.state.phase,'lost')
+ assert.equal(end.state.champion,2)
+ assert.equal((await call(2,'sync',2,{packet:1},200)).state.phase,'won')
+ assert.equal((await call(0,'watch',2)).state.champion,2)
+})
+test('temporary disconnection has a grace period and an abandoned class has no winner',async()=>{
+ const {call,admin}=await setupClass([1,1])
+ await admin('start')
+ assert((await call(0,'board',0,{},24100)).classroom.every(g=>g.phase==='day'))
+ assert((await call(0,'board',0,{},26000)).classroom.every(g=>g.phase==='lost'))
+})
+test('wyverns fly over walls to strike a nearby tower and dragons warn before area damage',()=>{
+ const {m,e}=nightLab(7,0,160)
+ const tower={kind:'tower',x:46,y:96,lv:1,variant:0,cd:9,hp:150,max:150}
+ const wall={kind:'wall',side:0,x:0,y:136,lv:1,variant:0,hp:150,max:150}
+ m.pieces.push(wall,tower);advance(m,1.55)
+ assert.equal(wall.hp,150);assert(tower.hp<150);assert(e.x>0)
+ const lab=nightLab(8,0,110),d=lab.m
+ lab.p.x=5;lab.p.y=10
+ d.pieces.push({...wall,y:39},{...wall,y:96})
+ advance(d,.2)
+ assert(lab.e.aim);assert.equal(d.build[0].hp,600)
+ lab.p.x=115;advance(d,1.5)
+ assert.equal(lab.p.hp,100);assert(d.build[0].hp<600)
+ assert(d.pieces[0].hp<150);assert.equal(d.pieces[1].hp,150)
+ assert(d.effects.some(f=>f.type==='breath'))
+})
+test('all modes scale beyond the tenth night and the dragon ends each tenth wave',()=>{
+ for(const mode of ['casual','class','practice']){
+   const m=newPractice('A')
+   if(mode!=='practice')delete m.practice
+   if(mode==='class')m.team=1
+   let total=0,hp=0
+   for(let day=1;day<=21;day++){
+     m.left=.01;advance(m,.05)
+     assert.equal(m.phase,'night');assert(m.total>total);total=m.total
+     advance(m,1)
+     assert(m.enemies[0].hp>hp);hp=m.enemies[0].hp
+     m.count=m.total-1;m.delay=0
+     if(day%10===0){
+       advance(m,.1);assert.equal(m.count,m.total-1)
+       m.enemies=[];advance(m,.05)
+       assert.equal(m.enemies[0].type,8)
+     }
+     m.count=m.total;m.enemies=[];advance(m,.05)
+     assert.equal(m.phase,'day');assert.equal(m.day,day+1)
+   }
+ }
+})
+test('a raid from team 1 to team 3 leaves team 2 untouched',async()=>{
+ const {admin,call,trade,day}=await setupClass([1,1,1])
+ await admin('start');await day(2,10)
+ const r=await trade(1,1,'raid',{to:3,type:0,n:1})
+ assert.equal(r.gold,5)
+ assert.deepEqual(r.teams.map(g=>g.received),[0,0,1])
+ assert.equal((await call(2,'sync',2)).state.bank.queue.length,0)
+ const m=(await call(3,'sync',3)).state
+ assert.deepEqual(m.bank.queue,[{type:0,from:1}])
+ m.players[0].input={};m.left=.05;advance(m,2)
+ assert.equal(m.enemies.filter(e=>e.raid===1&&e.type===0).length,1)
 })
