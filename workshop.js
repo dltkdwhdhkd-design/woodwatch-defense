@@ -73,6 +73,7 @@ export function workshop({panel,modal,game,act,costIcons,home}){
    const types=[...new Set([...forecast(m.day),...extra,...m.enemies.filter(e=>e.type>=3).map(e=>e.type)])]
    const route=nightly[Math.min(4,m.day-1)].map(i=>sides[i]).join(' · ')
    return '<div class="benchStock"><b>'+m.day+'일차 습격</b><strong>'+route+'</strong></div>'+
+     (m.day>10?'<div class="benchMsg">11일차부터 적의 체력과 공격력이 더 빨리 올라요. '+(m.day>=13?'와이번이 두 배로 출현해요. 활로 화살탑을 지켜 주세요.':'13일차부터 와이번이 늘어나요.')+'</div>':'')+
      '<div class="benchMsg">기본 무리와 함께 나타나는 주요 적입니다. 다른 조가 보낸 적에게는 금색 별이 표시돼요.</div>'+
      types.map((i,n)=>'<div class="scoutLine">'+symbol('unit'+i,49)+'<div><strong>'+monsters[i]+(!n?' · 주력':'')+
        (extra.includes(i)?' · 추가 '+extra.filter(t=>t===i).length+'마리':'')+'</strong><span>'+counters[i]+'</span></div></div>').join('')+
