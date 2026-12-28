@@ -31,6 +31,7 @@ export function packReply(reply){
  const effects=m.effects.filter(f=>clock-f.t<.56).map(f=>[f.id,f.type,pos(f.x),pos(f.y),pos(f.u),pos(f.v),unit(f.t)])
  return {...meta,wire:2,state:{team,host,round,phase,day,clock:unit(clock),survived:unit(survived||0),left:unit(left),
    count,total,kills,stock,gear:m.gear,champion:m.champion,forfeit,core:m.build[0],ready,players,pieces,enemies,effects,
+   offers:m.bank?.requests?.filter(q=>q.expires>Date.now()).length||undefined,
    incoming:m.bank?.queue.length?m.bank.queue.map(q=>q.type):m.incoming,gold:m.bank?.gold??m.gold,extra:m.bank?.queue.length??m.extra,notice:m.bank?.notice||undefined,pings:m.pings}}
 }
 export function unpackReply(reply){

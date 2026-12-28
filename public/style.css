@@ -671,3 +671,11 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
  #arena .raidTargets{grid-template-columns:repeat(auto-fit,minmax(77px,1fr));gap:4px}
  #arena .raidTargets button{flex-direction:column;gap:1px;font-size:14px}
 }
+#arena .tradeWay,.privateDeal,.privateDeal>div:last-child{display:flex;align-items:center;gap:6px}
+#arena .tradeWay{margin:12px 0 8px}
+#arena .tradeWay button{flex:1;font-size:14px;border:2px solid #516989;background:#243c60;color:#e2eaff;border-radius:6px;padding:8px 3px}
+.privateDeal{justify-content:space-between;background:#122139;border:1px solid #486487;border-radius:7px;padding:8px 10px;margin-bottom:7px;font-size:14px;flex-wrap:wrap}
+.privateDeal b{color:#a8eccb}
+.privateDeal .cash{display:inline-flex;vertical-align:middle}
+#arena nav button{white-space:nowrap}
+@media(max-width:450px){#arena nav{gap:3px}#arena nav button{font-size:12px;padding:9px 1px}}

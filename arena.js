@@ -1,4 +1,4 @@
-import {deal,marketCard,newBank} from './public/economy.js'
+import {deal,marketCard,newBank,paired,requestsFor} from './public/economy.js'
 const arenaKey=(code,i)=>code+':'+String(i).padStart(2,'0')
 export async function arenaRequest(db,code,data,now){
  const {team,order,token}=data
@@ -8,13 +8,13 @@ export async function arenaRequest(db,code,data,now){
    const teams=results.map(r=>JSON.parse(r.data))
    const m=teams.find(g=>g.team===team&&g.players.some(p=>p.token===token&&now-p.seen<25000))
    if(!m)return {error:'조 배정을 확인한 뒤 다시 열어 주세요.'}
-   const snapshot=()=>({teams:teams.map(marketCard),gold:m.bank?.gold??30,stock:m.stock,sent:m.bank?.sent||0})
+   const snapshot=()=>({teams:teams.map(marketCard),requests:requestsFor(teams,team,now),gold:m.bank?.gold??10,stock:m.stock,sent:m.bank?.sent||0})
    if(!order)return snapshot()
-   const other=['buy','raid'].includes(order.kind)?teams.find(g=>g.team===order.to):null
+   const other=paired(order.kind)?teams.find(g=>g.team===order.to):null
    const pair=other&&other!==m?[m,other]:[m]
    const before=pair.map(g=>({k:arenaKey(code,g.team),stock:[...g.stock],bank:g.bank?structuredClone(g.bank):null,day:g.day,round:g.round||0}))
    for(const g of pair)g.bank??=newBank()
-   const error=deal(m,other,order)
+   const error=deal(m,other,order,now)
    if(error)return {...snapshot(),error}
    const edits=before.map((v,i)=>({...v,nextStock:pair[i].stock,nextBank:pair[i].bank}))
    // Check just the economy, membership and current round, never stale positions.

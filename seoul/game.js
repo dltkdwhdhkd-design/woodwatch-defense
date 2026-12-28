@@ -1,7 +1,7 @@
 import {manage,settle,blocked,removedReply,rosterReply,keepPlayers,absent,denied,expiry,classTTL,activePlayers,finished,expose,watchView,teamCard,generate} from '../api.js'
 import {empty,hero,control,command,advance} from '../public/sim.js'
 import {templates} from '../public/world.js'
-import {deal,marketCard} from '../public/economy.js'
+import {deal,marketCard,paired,requestsFor} from '../public/economy.js'
 import {packReply} from '../public/wire.js'
 
 // Do not rewrite an array of empty harvest timers for every movement.
@@ -50,13 +50,13 @@ async function store(tx,code,rows){
 function trade(teams,{token,team,order},now){
  const own=teams.find(r=>r.team===team),m=own?.game
  if(!m||!activePlayers(m,now).some(p=>p.token===token))return {error:'조 배정을 확인해 주세요.'}
- const snapshot=()=>({teams:teams.map(r=>marketCard(r.game)),gold:m.bank.gold,stock:m.stock,sent:m.bank.sent})
+ const snapshot=()=>({teams:teams.map(r=>marketCard(r.game)),requests:requestsFor(teams.map(r=>r.game),team,now),gold:m.bank.gold,stock:m.stock,sent:m.bank.sent})
  if(!order)return snapshot()
  const other=teams.find(r=>r.team===order.to)
- const error=deal(m,other?.game,order)
+ const error=deal(m,other?.game,order,now)
  if(error)return {...snapshot(),error}
  own.dirty=true
- if(['raid','buy'].includes(order.kind))other.dirty=true
+ if(paired(order.kind))other.dirty=true
  return {...snapshot(),message:m.bank.notice}
 }
 async function transact(tx,data,name,full=false){
@@ -67,7 +67,7 @@ async function transact(tx,data,name,full=false){
  // market snapshot. Always lock in team order, including opposing purchases.
  const order=op==='arena'&&data.order
  const target=order?.to
- const other=order&&['buy','raid'].includes(order.kind)&&Number.isInteger(target)&&target>=1&&target<=12?target:team
+ const other=order&&paired(order.kind)&&Number.isInteger(target)&&target>=1&&target<=12?target:team
  const rows=(order?await tx`with involved as materialized (
      select team,version,touched,data from woodwatch.rooms
      where code=${code} and team in (${team},${other}) order by team for update

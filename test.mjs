@@ -1014,3 +1014,37 @@ test('stone supplies: new stock, nearby and outlying quarries, regeneration',()=
    advance(m,1.1);orderFor(m,p)('take',{site});assert.equal(p.bag[1],outer?15:10)
  }
 })
+test('private offers are visible to the intended pair only, fulfill once and use the original terms',async()=>{
+ const {admin,call,trade}=await setupClass([1,1,1]);await admin('start')
+ const r=await trade(1,1,'propose',{side:'buy',to:3,item:1,n:4,unit:2})
+ assert.equal(r.gold,10);assert.equal(r.stock[1],32)
+ const offer=r.requests[0].id
+ assert.deepEqual((await call(2,'arena',2)).requests,[])
+ assert((await trade(2,2,'accept',{to:1,offer})).error)
+ assert((await trade(1,1,'accept',{to:3,offer})).error)
+ assert.equal((await call(3,'arena',3)).requests[0].id,offer)
+ const decide=()=>trade(3,3,'accept',{to:1,offer,unit:99,n:20,item:2})
+ const pair=await Promise.all([decide(),decide()])
+ assert.equal(pair.filter(x=>x.message).length,1)
+ for(const [id,stone,gold] of [[1,36,2],[2,32,10],[3,28,18]]){
+   const x=await call(id,'arena',id)
+   assert.deepEqual([x.stock[1],x.gold,x.requests.length],[stone,gold,0])
+ }
+})
+test('private sale can be declined, withdrawn or expire and cannot overspend',async()=>{
+ const {admin,call,trade}=await setupClass([1,1]);await admin('start')
+ const sell=()=>trade(1,1,'propose',{side:'sell',to:2,item:2,n:2,unit:6})
+ const ref=async()=>(await sell()).requests[0].id
+ let offer=await ref()
+ assert((await sell()).error)
+ assert((await trade(2,2,'accept',{to:1,offer})).error)
+ assert.equal((await trade(2,2,'decline',{to:1,offer})).requests.length,0)
+ assert.equal((await trade(1,1,'withdraw',{to:2,offer:await ref()})).requests.length,0)
+ offer=await ref()
+ assert.deepEqual((await call(1,'arena',1)).stock,[40,32,3])
+ assert.equal((await call(2,'arena',2)).gold,10)
+ const h=newPractice('판매');h.team=1;h.practice=false
+ const g=newPractice('구매');g.team=2;g.practice=false
+ assert.equal(deal(h,g,{id:token(1),kind:'propose',item:0,side:'sell',n:1,unit:1},100),'')
+ assert.match(deal(g,h,{id:token(2),kind:'accept',offer:token(1)},90101),/만료/)
+})

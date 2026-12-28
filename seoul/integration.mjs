@@ -139,3 +139,26 @@ test('instructor removal, readmission, victory and new round work in a live clas
    assert.equal((await ask(0,'manage',0,{cmd:'start'})).classroom[1].phase,'day')
  }finally{await ask(0,'manage',0,{cmd:'close'})}
 })
+
+test('direct deal from team 1 to 3 settles once under concurrent acceptance',async()=>{
+ const keys=Array.from({length:4},uid)
+ let code
+ const ask=async(i,op,body={})=>{
+   const r=await (await fetch(url,{method:'POST',body:JSON.stringify({code,team:i,token:keys[i],op,...body})})).json()
+   assert(!r.busy);return r
+ }
+ const deal=(i,kind,to,extra={})=>ask(i,'arena',{order:{kind,to,id:uid(),...extra}})
+ code=(await ask(0,'teach',{count:3})).code
+ try{
+   for(const i of [1,2,3])await ask(i,'join')
+   await ask(0,'manage',{cmd:'start'})
+   const req=await deal(1,'propose',3,{side:'sell',item:1,n:3,unit:2})
+   const offer=req.requests[0].id
+   assert.equal((await ask(2,'arena')).requests.length,0)
+   assert.equal((await ask(3,'arena')).requests[0].id,offer)
+   const responses=await Promise.all([1,2].map(()=>deal(3,'accept',1,{offer})))
+   assert.equal(responses.filter(r=>r.message).length,1)
+   const result=await Promise.all([1,2,3].map(i=>ask(i,'arena')))
+   assert.deepEqual(result.map(r=>[r.stock[1],r.gold,r.requests.length]),[[29,16,0],[32,10,0],[35,4,0]])
+ }finally{await ask(0,'manage',{cmd:'close'})}
+})
