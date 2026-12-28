@@ -1368,3 +1368,37 @@ test('custom avatar survives compact watch, move, disconnect and next match, loc
  assert((await watch(2)).players.some(p=>p.look===119))
  assert.equal(newPractice('멋쟁이',62).players[0].look,62)
 })
+
+import {watchView} from './api.js'
+test('tower projectiles preserve tower type and material in student and spectator effects after destruction',()=>{
+ for(let variant=0;variant<3;variant++)for(let mod=0;mod<=4;mod++){
+   const {m}=nightLab(7,0,90)
+   const tower={kind:'tower',variant,id:1000,side:0,lv:mod?5:4,hp:1,max:200,x:0,y:80,mod}
+   m.pieces.push(tower)
+   advance(m,.05)
+   assert.equal(m.pieces.length,0)
+   for(const snapshot of [{state:m,you:0},watchView({data:JSON.stringify(m),version:1},1,0)]){
+     const {effects}=unpackReply(JSON.parse(JSON.stringify(packReply(snapshot)))).state
+     const shot=effects.find(f=>f.type===['tower','ice','fire'][variant])
+     assert.equal(shot.mod,mod||undefined)
+     assert(!shot.keep)
+     assert(!effects.find(f=>f.type==='hit').mod)
+     assert.equal(effects.filter(f=>f.mod).length,mod?1:0)
+   }
+ }
+})
+test('lethal impacts keep their defensive effect for every material without adding an extra hit',()=>{
+ for(let mod=1;mod<=4;mod++)for(const keep of [true,false]){
+   const {m}=nightLab(4,0,keep?15:94)
+   const wall={kind:'wall',variant:1,id:1000,side:0,x:0,y:80}
+   if(!keep)m.pieces.push(wall)
+   Object.assign(keep?m.build[0]:wall,{mod,lv:5,hp:1,max:840})
+   advance(m,.05)
+   assert(keep?m.phase==='lost':!m.pieces.length)
+   const {effects}=unpackReply(JSON.parse(JSON.stringify(packReply({state:m,you:0})))).state
+   const hits=effects.filter(f=>f.type==='smash')
+   assert.equal(hits.length,1)
+   assert.equal(hits[0].keep,keep)
+   assert.equal(hits[0].mod,mod)
+ }
+})

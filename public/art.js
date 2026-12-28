@@ -1,3 +1,5 @@
+import {elemental} from './elemental.js'
+import {fortifications} from './fortifications.js'
 import {screenPoint} from './motion.js'
 import {attacks,weaponStats} from './sim.js'
 import {essenceOf,nightShop,sites,colors,dist,cap,size,siteAt,towerRange,gearLevel,terrainWidth as W,terrainHeight as H} from './world.js'
@@ -42,8 +44,9 @@ function paint(w,h,draw){
   const prev=g, s=paper(w,h);g=s.getContext('2d');g.imageSmoothingEnabled=false
   draw();g=prev;return s
 }
-function place(x,y,draw,scale=1){
-  g.save();g.translate(round(x),round(y));g.scale(scale,scale);draw();g.restore()
+function place(x,y,draw,scale=1,angle=0){
+  g.save();g.translate(round(x),round(y));if(angle)g.rotate(angle)
+  g.scale(scale,scale);draw();g.restore()
 }
 function sprite(x,y,rows,palette){
   rows.forEach((row,j)=>[...row].forEach((ch,i)=>{if(palette[ch])box(x+i,y+j,1,1,palette[ch])}))
@@ -136,47 +139,6 @@ function roof(x,y,w,h,index=0){
   }
   box(x-r,y-1,2*r+1,1,p[2]);box(x-r,y-1,r,1,p[4])
   frame(x-2,y-h-4,5,6,'#feae26');box(x-1,y-h-4,2,3,'#ffed72')
-}
-function stone(x,y,w,h,shade=0){
-  let p=['#596080','#808aa1','#a9b3bd','#ced2cd','#f6eacb']
-  box(x-2,y-1,w+4,h+3,'#202238');box(x,y,w,h,p[0])
-  for(let j=0;j<h;j+=6){
-    for(let i=j%12?-5:0;i<w;i+=10){
-      let X=Math.max(0,i),l=Math.min(i+9,w)-X,H=Math.min(5,h-j)
-      let tone=Math.min(3,Math.max(0,(i<w*.65?2:1)-shade+(rnd()<.25?1:0)))
-      box(x+X,y+j,l,H,p[tone])
-      box(x+X,y+j,l,1,p[tone+1])
-      if(rnd()<.4)box(x+X+1,y+j+2,2,1,p[Math.max(0,tone-1)])
-    }
-  }
-  box(x,y,1,h,p[4]);box(x+w-3,y,3,h,'#32355755')
-}
-function trim(x,y,w){
-  frame(x-2,y,w+4,6,'#758098')
-  box(x-1,y+1,w+1,2,'#c8cfd0');box(x-1,y+1,w*.62,1,'#fff5dc')
-}
-function battlement(x,y,w){
-  trim(x,y+5,w)
-  let n=round(w/10),step=(w-5)/n
-  for(let i=0;i<=n;i++){
-    let X=x+i*step
-    frame(X-1,y-2,8,9,'#737b98')
-    box(X,y-1,4,6,'#c0cad0');box(X,y-1,6,2,'#faf1d6')
-  }
-}
-function windowSlit(x,y){
-  box(x-3,y,7,11,'#e1deca');box(x-3,y,7,10,'#535472')
-  box(x-2,y,5,9,ink);box(x-1,y-2,3,11,ink)
-  box(x-1,y+1,2,6,'#f89b36');box(x-1,y+3,1,4,'#fff59b')
-  box(x-4,y+10,9,2,'#5a6178')
-}
-function tower(x,y,w,h,robins=true){
-  stone(x-w/2,y,w,h);trim(x-w/2-1,y+h-5,w+2)
-  windowSlit(x-2,y+11)
-  if(h>65){trim(x-w/2,y+31,w);windowSlit(x-2,y+44)}
-  trim(x-w/2,y+1,w);box(x-w/2,y+6,w,3,'#34325399')
-  if(robins)roof(x,y,w+13,round(w*1.23))
-  else battlement(x-w/2-1,y-6,w+2)
 }
 function banner(x,y,p=0){
   const c=roofPals[p]
@@ -298,6 +260,7 @@ function knight(x,y,t,id=0,w=0,moving=false,face=1,armed=false,look=id*20){
     })
   })
 }
+const fx=elemental({box,oval,line,poly,star,place,cap,cached})
 // Each weapon has its own wind-up, release and recovery. Never steer the
 // animation at an enemy. The direction is the one saved on the button press.
 function weaponPose(w,age,angle,lv=1,mod){
@@ -317,11 +280,12 @@ function weaponPose(w,age,angle,lv=1,mod){
      for(let j=0;j<36;j++){
        const a=tail+(front-tail)*j/36
        const r=spec.range-7+3*Math.sin(j/36*Math.PI)
-       const c=j<12?'#ff993775':j<25?'#ffc95ac9':'#fffaae'
+       const c=tint?(j<12?tint+'88':j<25?fx.glow[mod]:fx.light[mod]):j<12?'#ff993775':j<25?'#ffc95ac9':'#fffaae'
+       if(tint&&j%10===4)fx.spark(Math.cos(a)*r,Math.sin(a)*r,mod,j/10|0)
        line(Math.cos(a)*r,Math.sin(a)*r,Math.cos(a)*(r-j/5),Math.sin(a)*(r-j/5),c,2)
        box((spec.range-1)*Math.cos(a),(spec.range-1)*Math.sin(a),2,2,'#fffdf8')
      }
-     star(Math.cos(front)*(spec.range-5),Math.sin(front)*(spec.range-5),'#fff877',3)
+     star(Math.cos(front)*(spec.range-5),Math.sin(front)*(spec.range-5),tint||'#fff877',3)
    }
    g.rotate(turn)
    const h=9+5*power
@@ -354,7 +318,7 @@ function weaponPose(w,age,angle,lv=1,mod){
    line(-7,0,16,0,ink,4);line(-7,0,16,0,'#ffb443',2)
    frame(-2,-3,6,7,'#b4c7e1');jewel(15,0,lv+2);if(lv>1)star(15,-2,tint||(lv>=3?'#ffe77a':'#73faff'),3)
    if(flare>0){
-     glow(15,0,9+17*flare,'#ff7127de')
+     glow(15,0,9+17*flare,tint||'#ff7127de')
      for(let j=0;j<5;j++){
        const a=j*1.256+age*17,r=13-8*load
        box(15+r*Math.cos(a),r*Math.sin(a),2,2,'#ffd676')
@@ -364,13 +328,18 @@ function weaponPose(w,age,angle,lv=1,mod){
  }
  g.restore()
 }
-function missile(s,age){
+function missile(s,age,mod){
  const spec=weaponStats(s.w,s.lv,s.rank)
  if(!s.w||age<spec.wind)return
  const limit=s.done?s.distance:spec.range
  const d=(age-spec.wind)*spec.speed,elapsed=(d-limit)/spec.speed
  if(elapsed>.24)return
  const x=s.x+s.dx*Math.min(d,limit),y=s.y-14+s.dy*Math.min(d,limit)
+ if(mod&&d<limit){
+   fx.shot(mod,x,y,Math.atan2(s.dy,s.dx),age)
+   return
+ }
+ if(mod&&(s.w===2||limit<spec.range))fx.burst(mod,x,y,elapsed/.24)
  place(x,y,()=>{
    g.rotate(Math.atan2(s.dy,s.dx))
    if(d<limit){
@@ -386,10 +355,10 @@ function missile(s,age){
    }else if(s.w===2){
      const a=cap(elapsed/.24,0,1),r=spec.blast*Math.sqrt(a)
      g.globalAlpha=1-a
-     glow(0,0,42,'#ff792bed')
+     glow(0,0,42,fx.glow[mod]||'#ff792bed')
      for(let j=0;j<40;j++){
        const v=j*.157
-       oval(Math.cos(v)*r,Math.sin(v)*r,4-a*3,4-a*3,j%2?'#ff8b28':'#ffea62')
+       oval(Math.cos(v)*r,Math.sin(v)*r,4-a*3,4-a*3,j%2?fx.glow[mod]||'#ff8b28':fx.light[mod]||'#ffea62')
      }
      star(0,0,'#fff491',(1-a)*10)
    }else if(limit<spec.range&&elapsed<.1)star(0,0,'#fff8b2',4)
@@ -424,7 +393,7 @@ function drawPlayer(p,t,clock,isLocal,options,m){
  if(dy<-.45)gear()
  knight(u,v,t+p.id,p.id,w,p.moving,dx<-.01?-1:dx>.01?1:p.face,true,p.look)
  if(dy>=-.45)gear()
- if(s&&age<1.1)missile(s,age)
+ if(s&&age<1.1)missile(s,age,s.lv===5?m.gearMods?.[s.w]:0)
  if(isLocal&&options.aim){
    if(striking){
      box(x-10,y+5,20,2,ink);box(x-10,y+5,20*age/attacks[w].cool,1,'#ffdb6d')
@@ -900,106 +869,7 @@ function terrain(){
   rock(x,y,5);flower(x+7,y+1)
  }
 }
-function hall(l,t){
- const old=seed;seed=12
- oval(1,11,41,13,'#49383460')
- stone(-26,-18,52,35)
- trim(-26,13,52)
- for(let i=0;i<5;i++){
-   let y=-36+i*4,w=19+i*3
-   frame(-w,y,w*2,7,'#2c71c9',ink)
-   box(-w+1,y+1,2*w-2,2,'#63baff')
-   for(let j=-w+2;j<w-4;j+=6)box(j,y+2,1,3,'#234280')
- }
- tower(-25,-19,15,37);tower(25,-19,15,37)
- tower(0,-37,20,33);flag(0,-62,t)
- stone(-13,-6,26,25);battlement(-13,-11,26)
- oval(0,6,9,9,ink);box(-9,6,19,14,ink)
- for(let i=-2;i<3;i++){
-   let Y=1+Math.abs(i)
-   box(i*3-1,Y,2,19-Y,'#915031');box(i*3-1,Y,1,19-Y,'#c57a44')
- }
- for(let y of [9,15]){box(-7,y,15,2,'#392932');box(-5,y,1,1,'#ffcea0');box(5,y,1,1,'#ffcea0')}
- frame(-3,-9,7,6,'#f1a429');box(-2,-8,5,2,'#ffec8a')
- box(-10,20,21,2,'#645c63');box(-12,22,25,2,'#b5a491')
- for(let x of [-16,16])flame(x,12,t+x)
- if(l>1)for(let x of [-25,25])flag(x,-38,t,0)
- if(l>=3){banner(-25,-9);banner(25,-9)}
- if(l>=4)jewel(0,-22,5)
- seed=old
-}
-function rampart(s,b){
- if(!b.lv){rock(s.x,s.y,5);return}
- const vertical=s.side%2,lv=b.lv
- const pos=(i)=>[s.x+(vertical?0:i),s.y+(vertical?i:0)]
- if(b.variant===1){
-   const h=13+lv*3
-   for(let i=0;i<6;i++){
-     let [x,y]=pos(i*10-25)
-     oval(x+2,y+2,8,4,'#2e314a72')
-     frame(x-6,y-h,13,h+3,'#52566f',ink)
-     for(let j=0;j<lv+1;j++){
-       const Y=y-4-j*5
-       frame(x-5,Y,11,6,(i+j)%2?'#818da6':'#a4adbf','#3a435f')
-       box(x-4,Y+1,8,1,'#d2dbe0')
-     }
-     frame(x-6,y-h-3,13,6,'#aab6c7',ink)
-     box(x-5,y-h-2,10,2,'#edf2ee')
-     if(i%2===0||i===5){
-       frame(x-5,y-h-8,10,7,'#8995ac',ink)
-       box(x-4,y-h-7,8,2,lv>=3?'#fff398':'#d4dde9')
-     }
-   }
-   return
- }
- for(let k=-26;k<=26;k+=vertical?5:8){
-   let [x,y]=pos(k),h=13+lv*3+(Math.abs(k)>20?3:0)
-   const pal=b.variant===2?['#321e29','#724032','#ab6132','#eeb562']:lv===1?['#462633','#91522a','#d48439','#f6b858']:lv===2?['#352643','#606581','#8896a7','#d0d7de']:['#2a1b40','#4c4a7b','#577ac4','#85d5fc']
-   oval(x+3,y+1,7,4,'#4d332951')
-   frame(x-4,y-h,9,h+3,pal[1],pal[0])
-   box(x-3,y-h,3,h,pal[2]);box(x+3,y-h+2,1,h-1,'#2b1e315e')
-   oval(x,y-h,4,3,pal[0]);oval(x,y-h,3,2,pal[3]);box(x-1,y-h,3,1,pal[2])
-   if(b.variant===2){
-     const dir=(k+26)%(vertical?10:16)?-1:1
-     poly([x-4,y-h,x+dir*6,y-h-10,x+4,y-h+2],ink)
-     poly([x-2,y-h,x+dir*5,y-h-8,x+2,y-h+1],'#fee9bb')
-     line(x-4,y-6,x+5,y-h+3,'#385028',4)
-     box(x-3,y-8,4,3,'#95c93f')
-     poly([x+dir*3,y-9,x+dir*11,y-14,x+dir*4,y-5],'#ffe3a5')
-   }
-   if(!vertical)for(let off of [4,11]){
-     box(x-4,y-off,9,3,lv>=3?'#eda729':pal[0]);box(x-4,y-off,9,1,lv>=3?'#ffe985':pal[2])
-     box(x,y-off+1,1,1,'#f5da99')
-   }
- }
-}
-function turret(s,b,t){
- place(s.x,s.y,()=>{
-  if(!b.lv){
-   oval(0,1,13,8,'#574b3488');oval(0,0,12,7,'#756459')
-   oval(0,-1,11,6,'#c0b483');oval(0,-1,9,5,'#68573a')
-   box(-1,-5,3,8,'#fff5ac');box(-4,-2,9,2,'#fff5ac')
-   return
-  }
-  let old=seed;seed=72;oval(3,1,14,5,'#41353562')
-  stone(-8,-22,16,22);trim(-10,-4,20);trim(-10,-23,20)
-  windowSlit(0,-18);frame(-7,-36,15,13,'#573737')
-  box(-3,-32,7,7,'#83ce4b');box(-2,-30,5,3,'#ffd792')
-  roof(0,-34,24,15,b.variant?2+b.variant:b.lv>1?2:0)
-  if(b.variant){
-    const ice=b.variant===1,accent=ice?'#7ff6ff':'#ff9730'
-    frame(-9,-24,19,5,accent)
-    for(let i=0;i<b.lv;i++)box(2*(1-b.lv)+i*4-1,-23,3,3,'#fffbd5')
-    if(ice){
-      poly([0,-64,7,-54,0,-44,-7,-54],ink)
-      poly([0,-62,5,-54,0,-46,-5,-54],'#51e7fc')
-      poly([0,-62,0,-48,-5,-54],'white')
-      star(-9,-48,'#e6ffff',3)
-    }else{frame(-5,-52,11,5,'#66453c');flame(0,-52,t)}
-  }else if(b.lv>2)jewel(0,-53+Math.sin(t),4)
-  seed=old
- })
-}
+const {hall,rampart,turret,crest}=fortifications({box,line,poly,oval,frame,place,roof,roofPals,flag,banner,star,flame,ink})
 function torch(x,y,t){
  frame(x-2,y-14,5,15,'#a36237');frame(x-4,y-15,9,5,'#564150');flame(x,y-14,t)
 }
@@ -1167,10 +1037,35 @@ function rune(x,y,id){
  poly([x,y-4,x,y+1,x-3,y],'#fffce1')
  box(x+1,y,2,2,'#3a233779')
 }
-function drawPiece(s,t){
- if(s.kind==='wall')cached('wall'+(s.variant||0)+'-'+s.side+'-'+s.lv,78,108,s.x-39,s.y-74,()=>rampart({x:39,y:74,side:s.side},s))
- else cached('tower'+(s.variant||0)+'-'+s.lv,42,78,s.x-21,s.y-68,()=>turret({x:21,y:68},s,t))
- if(s.mod)rune(s.x,s.y-(s.kind==='tower'?33:16),s.mod)
+// Baked parts are keyed by level, original model and binding. Animate just
+// the lights on the field instead of rebuilding every tile each frame.
+function drawHall(b,t){
+ const pose=Math.floor(t*6)%12
+ cached('hall-'+b.lv+'-'+(b.mod||0)+'-'+pose,116,136,-58,-106,()=>place(58,106,()=>hall(b.lv,pose/6,b.mod)))
+}
+function drawPiece(s){
+ const key=[s.kind,s.variant||0,s.side||0,s.lv,s.mod||0].join('-')
+ if(s.kind==='wall')cached(key,88,126,s.x-44,s.y-85,()=>rampart({x:44,y:85,side:s.side},s))
+ else cached(key,56,104,s.x-28,s.y-92,()=>turret({x:28,y:92},s,0))
+}
+const miniatures=new Map()
+export function buildingPreview(kind,variant,mod){
+ const key=kind+'-'+variant+'-'+mod
+ if(!miniatures.has(key)){
+   const icon=paint(108,128,()=>{
+     const b={x:54,y:102,kind,lv:5,variant,mod,side:0}
+     if(kind==='core')place(54,102,()=>hall(5,0,mod))
+     else if(kind==='wall')place(54,88,()=>rampart({x:0,y:0,side:0},b),1.4)
+     else place(54,115,()=>turret({x:0,y:0},b,0),1.25)
+   })
+   miniatures.set(key,icon.toDataURL())
+ }
+ return miniatures.get(key)
+}
+const keepHeight=lv=>[18,63,77,86,96,100][lv]||100
+function heightOf(s){
+ if(s.kind==='tower')return [0,47,56,76,81,88][s.lv]||88
+ return (s.side?26:0)+[0,26,30,36,45,50][s.lv]
 }
 function outline(s,c){
  let [w,h]=size(s)
@@ -1178,13 +1073,13 @@ function outline(s,c){
  box(s.x-w,s.y-h,2*w,1,c);box(s.x-w,s.y+h,2*w,1,c)
  box(s.x-w,s.y-h,1,2*h,c);box(s.x+w,s.y-h,1,2*h+1,c)
 }
-function ghost(s,valid,t){
+function ghost(s,valid){
  let color=valid?'#6effad':'#ff6556'
  if(s.kind==='tower'){
    g.save();g.strokeStyle=color;g.lineWidth=1;g.setLineDash([3,3])
    g.beginPath();g.arc(s.x,s.y,towerRange(s),0,Math.PI*2);g.stroke();g.restore()
  }
- g.save();g.globalAlpha=.74;drawPiece({...s,lv:1},t);g.restore()
+ g.save();g.globalAlpha=.74;drawPiece({...s,lv:1});g.restore()
  outline(s,color)
  let y=s.y-(s.kind==='tower'?62:32)
  oval(s.x,y,7,7,ink);oval(s.x,y,6,6,color)
@@ -1272,25 +1167,27 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  }
  else box(-cx,-cy,width,height,'#53894b')
  let sky=home?0:m.phase==='night'||m.phase==='lost'?1:m.phase==='day'?cap((9-m.left)/9,0,1):0
+ const enchanted=[],healthBars=[]
  const lamps=home?[[-23,92],[23,92],[-89,-88],[89,-88],[-89,88],[89,88]]:[[-31,23],[31,23]]
  // Resources, structures and their placement guides
  for(let i=0;i<sites.length;i++){
    const s=sites[i],b=m.build[i]
-   if(Math.abs(s.x-camX)>width/2+60||Math.abs(s.y-camY)>height/2+85)continue
+   if(Math.abs(s.x-camX)>width/2+60||Math.abs(s.y-camY)>height/2+122)continue
    if(s.kind==='node'){
      if(b.ready>m.clock)continue
      cached('node'+s.item,40,40,s.x-20,s.y-30,()=>iconsByNode[s.item](20,30))
      if(Math.sin(t*3+i)>.32)star(s.x+7,s.y-18+Math.sin(t*3),s.item===2?'#ffe0ff':'#fff795',2)
    }else{
-     cached('hall'+b.lv+'-'+(Math.floor(t*6)%12),104,124,-52,-95,()=>place(52,95,()=>hall(b.lv,t)))
-     if(b.mod)rune(0,-22,b.mod)
-     if(b.hp<b.max)textBar(0,-92,56,b.hp,b.max,'#ff7d45')
+     drawHall(b,t)
+     if(b.lv===5&&b.mod)enchanted.push([b.mod,0,-73],[b.mod,0,-15])
+     if(b.hp<b.max)healthBars.push([0,-keepHeight(b.lv)-5,56,b.hp,b.max])
    }
  }
  for(const s of m.pieces){
-   if(Math.abs(s.x-camX)>width/2+44||Math.abs(s.y-camY)>height/2+72)continue
-   drawPiece(s,t)
-   if(s.hp<s.max)textBar(s.x,s.y-(s.kind==='wall'?(s.side?56:31):60),28,s.hp,s.max,'#ff7d45')
+   if(Math.abs(s.x-camX)>width/2+44||Math.abs(s.y-camY)>height/2+96)continue
+   drawPiece(s)
+   if(s.lv===5&&s.mod)enchanted.push([s.mod,s.x,s.y-(s.kind==='tower'?64:(s.variant===1?27:25)-(s.side?5:9))])
+   if(s.hp<s.max)healthBars.push([s.x,s.y-heightOf(s)-5,28,s.hp,s.max])
    if(blueprint||highlight===s.id)outline(s,highlight===s.id?'#ffe375':'#baf0fc')
    if(s.kind==='tower')lamps.push([s.x,s.y-8])
  }
@@ -1307,8 +1204,14 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    for(let [x,y] of lamps)glow(x,y-16,47,'#ed8b275e')
    glow(0,-18,97,'#ffc47344')
    for(let p of m.players)glow(p.x,p.y-10,68,'#c6d8ff66')
+   g.globalAlpha=sky*.56
+   for(const [mod,x,y] of enchanted){
+     cached('light-'+mod,30,30,x-15,y-24,()=>crest(15,24,mod))
+   }
    g.restore()
  }
+ for(const bar of healthBars)textBar(...bar,'#ff7d45')
+ for(const [mod,x,y] of enchanted)fx.aura(mod,x,y-6,t)
  if(nightShop(m))marketStall(m.shop,t,highlight===m.shop.id)
  if(home||sky<.3){
    g.save();g.globalAlpha=.065
@@ -1331,8 +1234,10 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    g.restore()
  }
  if(goal){star(goal.x,goal.y,'#fffd99',6);oval(goal.x,goal.y,6,2,'#ffffff7d')}
- if(highlight>=0&&m.phase!=='lobby'){
-   let s=siteAt(m,highlight),Y=s.y-(s.kind==='core'?91:s.kind==='tower'?64:s.side?58:34)+Math.sin(t*6)*1.5
+ const focusSite=highlight>=0&&m.phase!=='lobby'?siteAt(m,highlight):null
+ if(focusSite){
+   const s=focusSite
+   const Y=(s.kind==='core'?-keepHeight(m.build[0].lv):s.y-(s.lv?heightOf(s):24))-15+Math.sin(t*6)*1.5
    poly([s.x-6,Y,s.x+6,Y,s.x,Y+8],ink);poly([s.x-4,Y+1,s.x+4,Y+1,s.x,Y+6],'#ffdc54')
  }
  for(let e of m.enemies){
@@ -1385,7 +1290,14 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  for(let f of m.effects){
    let elapsed=m.clock-f.t
    if(elapsed<0)continue
-   const {type,x,y,u,v}=f
+   const {type,x,y,u,v,mod}=f
+   if(mod&&elapsed<.56){
+     g.save()
+     g.globalAlpha=cap((.56-elapsed)*7,0,1)
+     if(type==='hit'||type==='smash')fx.guard(mod,x,y,u,v,elapsed,f.keep)
+     else fx.volley(mod,x,y,u,v,elapsed)
+     g.restore()
+   }
    if(type.startsWith('drop')){
      const id=+type.slice(4)
      rune(x,y-21-elapsed*45,id)
@@ -1421,6 +1333,7 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
      const color=type==='ice'?'#6bfaff':type==='fire'?'#ff8b39':'#ffdf78'
      const d=cap(elapsed*5,0,1),X=x+(u-x)*d,Y=y+(v-y)*d-12
      if(elapsed<.24){
+       if(mod)continue
        line(X,Y,X+(x-u)*.14,Y+(y-v)*.14,color,3)
        star(X,Y,'#fff',3)
      }else if(type!=='tower'){
@@ -1443,8 +1356,8 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    })
  }
  if(blueprint){
-   for(const b of blueprint.queued)ghost(b,true,t)
-   if(blueprint.point)ghost(blueprint.point,!blueprint.error,t)
+   for(const b of blueprint.queued)ghost(b,true)
+   if(blueprint.point)ghost(blueprint.point,!blueprint.error)
  }
  g.restore()
 }
