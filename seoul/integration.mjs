@@ -22,7 +22,7 @@ test('Seoul service supports a complete class and isolates instructor operations
  assert.match(code,/^S[A-Z2-9]{5}$/)
  try{
    const students=ids.slice(1).map((_,i)=>i+1)
-   await Promise.all(students.map(i=>call(i,'join',Math.ceil(i/4),{name:String(i)})))
+   await Promise.all(students.map(i=>call(i,'join',Math.ceil(i/4),{name:String(i),look:3*i})))
    assert((await call(1,'manage',0,{cmd:'start'})).error)
    assert((await call(1,'watch',2)).error)
    const mixed=await call(0,'manage',0,{cmd:'shuffle'})
@@ -44,6 +44,8 @@ test('Seoul service supports a complete class and isolates instructor operations
    assert(games.every(r=>r.state.pieces.length===4&&r.state.players.every(p=>!p.bag)))
    for(const r of games){
      assert.deepEqual(r.state.gear,[1,2,1])
+     assert.deepEqual(r.state.essence,[0,0,0,0])
+     assert(r.state.players.every(p=>p.look===3*Number(p.name)))
      assert.deepEqual(r.state.stock,[17,19,2])
      for(const p of r.state.players)assert.deepEqual(p.skills,[p.id,0,0,0,0,3-p.id])
    }

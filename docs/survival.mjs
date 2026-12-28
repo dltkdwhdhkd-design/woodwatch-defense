@@ -4,12 +4,18 @@
 import {empty,hero,command,advance} from '../public/sim.js'
 import {buildError,dist,durability} from '../public/world.js'
 import assert from 'node:assert/strict'
+// Mixed gives four players three shared weapons, a core, and a limited
+// selection of fifth-tier defenses. TRIAL=old uses the pre-v24 level caps.
+// TRIAL=full is an intentionally unrealistic upper bound.
+const trial=process.env.TRIAL||'mixed',old=trial==='old',full=trial==='full'
 const patterns=[[0,1,2,0],[0,2,2,1],[0,0,0,1],[1,2,0,2,0],[0,1,2,1,2]]
 function battle(day,towers,id,fast){
  const m=empty()
  Object.assign(m,{day,phase:'day',left:.01,team:1,stock:[120,90,20],gear:[3,3,3]})
+ const mod=i=>1+(id+i)%4
+ if(!old){m.gear=[5,5,5];m.gearMods=[mod(0),mod(1),mod(2)]}
  const core=m.build[0]
- Object.assign(core,{lv:4,hp:1140,max:1140})
+ Object.assign(core,old?{lv:4,hp:1140,max:1140}:{lv:5,hp:1320,max:1320,mod:mod(3)})
  for(let j=0;j<4;j++){
    const p=hero(j,'P'+j,'',0)
    p.weapon=j<(1+id%3)?1:2
@@ -19,7 +25,13 @@ function battle(day,towers,id,fast){
  function place(kind,x,y,variant,side=0){
    const s={id:m.nextId++,kind,x,y,variant,side,lv:3}
    assert.equal(buildError(m,s),'',JSON.stringify(s))
-   s.hp=s.max=durability(s,3);m.pieces.push(s)
+   const index=m.pieces.length
+   if(!old){
+     const bound=full||(kind==='tower'?index-8<Math.min(6,Math.floor(towers/2)):index<2)
+     s.lv=bound?5:index%2?4:3
+     if(bound)s.mod=mod(index)
+   }
+   s.hp=s.max=durability(s,s.lv);m.pieces.push(s)
  }
  const ring=[]
  for(let i=0;i<4;i++){
@@ -50,6 +62,7 @@ function battle(day,towers,id,fast){
  }
  throw Error('wave timed out')
 }
+console.log('Defense',trial)
 const days=process.argv.slice(2).map(Number)
 for(const day of days.length?days:[11,12,13,14,15,16,17]){
  const scores=[8,10,12,14,16].map(n=>patterns.filter((_,i)=>battle(day,n,i,false)).length)

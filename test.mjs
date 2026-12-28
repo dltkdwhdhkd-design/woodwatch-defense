@@ -810,7 +810,7 @@ test('teacher, teammates and moved players see the correct skills and team weapo
  assert.equal(moved.state.gear[1],1)
 })
 test('a second shot at the first legal moment cannot erase a max range arrow',()=>{
- for(const level of [1,2,3]){
+ for(const level of [1,2,3,4,5]){
    const spec=weaponStats(1,level)
    const {m,fire,hp}=combat(1,[[spec.range,0],[-spec.range,0]])
    m.gear[1]=level
@@ -1110,11 +1110,13 @@ test('raid budget allows twenty goblins, two dragons or a mixed force and refres
    advance(m,.1);assert.equal(m.day,12);assert.equal(m.bank.receivedCost,0)
  }
 })
-import {near,nightShop,locateShop,shopId,options} from './public/world.js'
-test('night merchant appears on night five, respects range, inventory, wallet and command replay',()=>{
+import {near,nightShop,shopId,options} from './public/world.js'
+test('night merchant can open from night five, respects range, inventory, wallet and command replay',()=>{
  for(const day of [4,5,6,11,20]){
    const m=newPractice('상인'),p=m.players[0],send=orderFor(m,p)
    m.day=day
+   m.shopSeed=0
+   while(day>=5&&!rollShop(m))m.shopSeed++
    assert(!nightShop(m));send('dusk')
    if(day<5){assert(!nightShop(m));continue}
    const s=nightShop(m)
@@ -1138,7 +1140,8 @@ test('night merchant appears on night five, respects range, inventory, wallet an
 test('night merchant moves clear of construction and survives the network snapshot',()=>{
  const m=newPractice('상인')
  m.day=5
- const original=locateShop(m)
+ m.shopSeed=0
+ const original=rollShop(m)
  m.pieces=[{...original,kind:'tower',side:0,id:1001,lv:1,hp:80,max:80}]
  orderFor(m,m.players[0])('dusk')
  assert.notDeepEqual(m.shop,original)
@@ -1157,10 +1160,10 @@ test('after the first dragon health and damage ramp up, with extra wyverns from 
    const m=newPractice('A')
    m.day=day;m.left=.01;advance(m,.85)
    const extra=Math.max(0,day-10)
-   assert.equal(m.enemies[0].hp,Math.round((28+13*(day-1))*(1+.08*extra)))
+   assert.equal(m.enemies[0].hp,Math.round((28+13*(day-1))*(1+.16*extra)))
    const lab=nightLab(0,0,15)
    lab.m.day=day;advance(lab.m,.05)
-   assert.equal(600-lab.m.build[0].hp,Math.round((8+2*day)*(1+.05*extra)))
+   assert.equal(600-lab.m.build[0].hp,Math.round((8+2*day)*(1+.095*extra)))
    const types=Array.from({length:24},(_,i)=>waveType(day,i,80))
    assert.equal(types.filter(k=>k===7).length,day>=13?2:day>=4?1:0)
  }
@@ -1213,4 +1216,155 @@ test('automatic respawn takes 12 seconds even across dawn',()=>{
  assert.equal(m.phase,'day');assert.equal(p.hp,0);assert(p.revive>0)
  advance(m,.1)
  assert.deepEqual([p.hp,p.revive,p.x,p.y,p.life],[100,0,-27,34,1])
+})
+
+import {rollShop,forgeCost,validLook,lookCount} from './public/world.js'
+import {rollDrops} from './public/sim.js'
+test('shop lottery is shared per classroom night, closed nights stay closed, locations vary',async()=>{
+ const {db,code,admin,call}=await setupClass([1,1])
+ await admin('start',2);await admin('start',1)
+ const {results}=await db.prepare('select data from rooms where code like ?').bind(code+':%').all()
+ const [a,b]=results.map(r=>JSON.parse(r.data))
+ assert(Number.isInteger(a.shopSeed));assert.equal(a.shopSeed,b.shopSeed)
+ assert(!('shopSeed' in (await call(1,'sync',1)).state))
+ const spots=new Set()
+ for(let day=1;day<=500;day++){
+   a.day=b.day=day
+   const s=rollShop(a)
+   assert.deepEqual(rollShop(b),s)
+   if(day<5)assert(!s)
+   if(!s)continue
+   assert(Math.abs(s.x)<edgeX&&Math.abs(s.y)<edgeY)
+   assert(sites.every(p=>Math.hypot(s.x-p.x,s.y-p.y)>48))
+   spots.add(s.x+','+s.y)
+ }
+ assert(spots.size>90&&spots.size<320)
+ const m=newPractice('A')
+ m.shopSeed=1;m.day=5
+ orderFor(m,m.players[0])('dusk')
+ assert.equal(m.shop,null)
+ advance(m,3);assert.equal(m.shop,null)
+})
+test('server owns rare drops including final blows by towers, only elite enemies qualify',()=>{
+ for(let n=0;n<=8;n++){
+   if([3,7,8].includes(n))continue
+   assert.deepEqual(rollDrops(n,()=>0),[])
+ }
+ assert.deepEqual(rollDrops(7,()=>.18),[])
+ assert.deepEqual(rollDrops(7,()=>.1),[1])
+ assert.deepEqual(rollDrops(8,()=>.999),[4,4])
+ for(let i=0;i<4;i++)assert.deepEqual(rollDrops(3,()=>i/4),[i+1])
+ for(const type of [1,3,8]){
+   const {m,e}=nightLab(type,0,120)
+   delete m.essence
+   e.hp=1
+   m.pieces=[{kind:'tower',id:1001,lv:1,x:0,y:80,hp:100,max:100}]
+   advance(m,.1)
+   const n=type===8?2:type===3?1:0
+   assert.equal(m.kills,1)
+   assert.equal(m.essence?.reduce((a,b)=>a+b,0)||0,n)
+   assert.equal(m.effects.filter(f=>f.type.startsWith('drop')).length,n)
+ }
+})
+test('weapons and all seven facilities require one real material and normal price exactly once at Lv.5',()=>{
+ for(const kind of ['weapon','core','tower','wall'])for(let variant=0;variant<(kind==='core'?1:3);variant++){
+   const m=newPractice('A'),p=m.players[0],send=orderFor(m,p)
+   m.stock=[900,900,900];m.essence=[1,0,0,1]
+   const piece=['wall','tower'].includes(kind)
+   if(piece){send('place',{kind,variant,side:0,x:0,y:80});Object.assign(p,{x:0,y:80})}
+   const b=piece?m.pieces[0]:m.build[0],site=piece?b.id:0,gear=kind==='weapon'
+   const apply=(level,mod)=>gear?send('forge',{level,weapon:variant,mod}):send('improve',{site,level,mod})
+   const level=()=>gear?m.gear[variant]:b.lv
+   for(let j=1;j<4;j++){apply(j,4);assert.equal(level(),j+1)}
+   const saved=[...m.stock]
+   const cost=gear?forgeCost(variant,4):options(m,p,site).find(o=>o.cmd==='improve').cost
+   for(const bad of [undefined,0,2,'1',1.2,{},-1,5])apply(4,bad)
+   apply(3,1);apply(undefined,1)
+   assert.deepEqual(m.stock,saved)
+   m.stock=[0,0,0];apply(4,1)
+   assert.equal(level(),4);assert.deepEqual(m.essence,[1,0,0,1])
+   m.stock=[...saved];apply(4,1);apply(4,4);apply(5,4)
+   assert.equal(level(),5)
+   assert.deepEqual(m.stock,saved.map((n,i)=>n-cost[i]))
+   assert.deepEqual(m.essence,[0,0,0,1])
+   const copy=unpackReply(JSON.parse(JSON.stringify(packReply({you:0,state:m})))).state
+   assert.equal(gear?copy.gearMods[variant]:piece?copy.pieces[0].mod:copy.build[0].mod,1)
+   assert.deepEqual(copy.essence,m.essence)
+   if(piece){send('remove',{site});assert.deepEqual(m.essence,[0,0,0,1]);assert.deepEqual(m.stock,[900,900,900])}
+ }
+})
+test('last essence is single spend across students and teacher sees the result',async()=>{
+ const {db,code,admin,call}=await setupClass([2,1]);await admin('start')
+ await db.prepare("UPDATE rooms SET data=json_set(data,'$.gear',json('[4,4,4]'),'$.stock',json('[90,90,90]'),'$.essence',json('[0,0,1,0]')) WHERE code=?").bind(code+':01').run()
+ await Promise.all([1,2].map(i=>call(i,'sync',1,{actions:[{cmd:'forge',seq:1,level:4,mod:3,weapon:i}]})))
+ const view=unpackReply(packReply(await call(0,'watch',1))).state
+ assert.equal(view.gear.filter(n=>n===5).length,1)
+ assert.equal(view.gearMods.filter(n=>n===3).length,1)
+ assert.deepEqual(view.essence,[0,0,0,0])
+ assert.deepEqual((await call(2,'join',1,{resume:true})).state.gearMods,view.gearMods)
+ assert.deepEqual((await call(0,'watch',2)).state.gear,[1,1,1])
+})
+test('enchanted strikes require contact, credit one chain, respect elite resistance and restore once',()=>{
+ for(const mod of [1,2,3,4]){
+   const {m,p,fire}=combat(1,[[55,0],[55,35],[65,45]])
+   m.gear[1]=5;m.gearMods[1]=mod
+   m.enemies[0].type=3
+   m.enemies[1].hp=10
+   const [main,side,last]=m.enemies
+   fire(-1,0);advance(m,.5)
+   assert.equal(main.hp,150)
+   fire(1,0);advance(m,.35)
+   const dmg=weaponStats(1,5).damage
+   assert.equal(main.hp,150-Math.round(dmg*(mod===1?1.3:1)))
+   assert.equal(slowFactor(main),mod===2?.7:1)
+   assert.equal(last.hp,150);assert.equal(side.hp,mod===3?0:10)
+   assert.equal(p.kills,mod===3?1:0)
+   assert.equal(m.records[0].damage,150-main.hp+(mod===3?10:0))
+ }
+ const {m,p,fire}=combat(0,[[20,0],[24,4],[26,9]])
+ m.gear[0]=5;m.gearMods[0]=4;p.hp=30
+ fire(1,0);advance(m,.1)
+ assert(Math.abs(p.hp-36.4)<1e-6)
+})
+test('all four tower, wall and keep effects change combat, without infinite retaliation',()=>{
+ for(let mod=1;mod<=4;mod++){
+   const {m,e}=nightLab(7,0,140)
+   const t={kind:'tower',id:1000,x:0,y:70,hp:90,max:200,lv:5,mod}
+   m.pieces=[t];m.enemies.push(dummy(2,20,155,100))
+   advance(m,.05)
+   assert.equal(e.hp,500-Math.round(36.6*(mod===1?1.3:1)))
+   assert.equal(slowFactor(e),mod===2?.4:1)
+   assert.equal(t.hp,mod===4?104:90)
+   assert.equal(m.enemies[1].hp,mod===3?84:100)
+   for(const wall of [true,false]){
+     const lab=nightLab(1,0,wall?94:16),g=lab.m
+     if(wall)g.pieces=[{kind:'wall',id:1000,x:0,y:80,lv:5,hp:600}]
+     const target=wall?g.pieces[0]:g.build[0]
+     target.mod=mod
+     g.enemies.push(dummy(2,30,wall?134:66,100))
+     advance(g,.05)
+     assert.equal(lab.e.hp,500-(mod===1?32:mod===3?20:0))
+     assert.equal(g.enemies[1].hp,mod===3?80:100)
+     assert.equal(target.hp,mod===4?598:586)
+     assert.equal(slowFactor(lab.e),mod===2?.4:1)
+   }
+ }
+})
+test('custom avatar survives compact watch, move, disconnect and next match, locked during combat',async()=>{
+ assert.equal(lookCount,120)
+ for(const bad of [-1,120,2.1,null,'5'])assert(!validLook(bad))
+ const {admin,call}=await setupClass([2,1])
+ const style=seq=>({cmd:'dress',seq,look:seq===1?119:17})
+ await call(1,'sync',1,{actions:[style(1)]})
+ const watch=async team=>unpackReply(packReply(await call(0,'watch',team))).state
+ assert.equal((await watch(1)).players[0].look,119)
+ const id=(await call(0,'board')).classroom[0].members[0].id
+ await admin('move',1,{student:id,to:2})
+ await admin('start')
+ await call(1,'sync',2,{actions:[style(2)]})
+ const resumed=await call(1,'join',2,{resume:true})
+ assert.equal(resumed.state.players.find(p=>p.id===resumed.you).look,119)
+ await call(2,'leave',1);await admin('next')
+ assert((await watch(2)).players.some(p=>p.look===119))
+ assert.equal(newPractice('멋쟁이',62).players[0].look,62)
 })

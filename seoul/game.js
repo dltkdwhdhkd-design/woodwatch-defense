@@ -23,11 +23,11 @@ function decode(row){
  row.game=game
  return row
 }
-async function create(sql,{op,token,count},name){
+async function create(sql,{op,token,count,look},name){
  const school=op==='teach',now=Date.now(),code=generate(true)
  if(school&&(!Number.isInteger(count)||count<1||count>maxTeams))return {error:'조 수는 1~'+maxTeams+'개입니다.'}
  const base=school?{directory:true,teacher:token,count}:empty()
- if(!school)base.players.push(hero(0,name,token,now))
+ if(!school)base.players.push(hero(0,name,token,now,look))
  const teams=Array.from({length:school?count:0},(_,i)=>({...empty(),team:i+1,host:null,round:0}))
  const rows=[base,...teams].map((game,team)=>({code,team,touched:now,data:encode(game)}))
  await sql`delete from woodwatch.rooms where code in
@@ -149,7 +149,7 @@ async function transact(tx,data,name,full=false){
  if(!p){
    if(m.team&&finished(m))return {error:'게임이 끝난 조입니다'}
    if(m.players.length>=4)return {error:'이미 네 명이 참여한 조입니다'}
-   p=hero([0,1,2,3].find(i=>!m.players.some(q=>q.id===i)),name,token,now)
+   p=hero([0,1,2,3].find(i=>!m.players.some(q=>q.id===i)),name,token,now,data.look)
    if(m.team)p.sid=crypto.randomUUID()
    m.players.push(p)
  }

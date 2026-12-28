@@ -1,4 +1,4 @@
-import {rescueRange,items,nightShop,locateShop,edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
+import {validLook,maxLevel,corePower,essences,essenceOf,emptyEssences,elite,growth,rescueRange,items,nightShop,rollShop,edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
 import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
 import {newBank,waveType,earnGold,record,values} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
@@ -9,14 +9,28 @@ export const attacks=[
 ]
 // A swing keeps the weapon level and direction it was started with.
 export function weaponStats(w,lv=1,rank=0){
- const base=attacks[w],n=lv-1
+ const base=attacks[w],n=growth(lv)-1
  if(!n&&!rank)return base
  const spec={...base,damage:Math.round(base.damage*(1+.25*n)*(1+rank*[.15,.12,.08][w]))}
  if(w===2)spec.blast+=10*n+6*rank
- else spec.range+=(w===0?8:30)*n
+ else spec.range+=Math.round((w===0?8:30)*n)
  // The arrow must finish its flight before the next swing replaces it.
  if(w===1)spec.speed=Math.max(spec.speed,Math.ceil(spec.range/(spec.cool-spec.wind-.005)))
  return spec
+}
+// Validate both balances and the quoted level before debiting either.
+function payUpgrade(m,p,a,lv,cost){
+ if(!cost||lv>=maxLevel||a.level!==lv&&(a.level!==undefined||lv===4)){
+   note(p,'강화 단계가 바뀌었어요. 다시 확인하세요');return false
+ }
+ if(lv===4&&(!Number.isInteger(a.mod)||!essenceOf(a.mod)||!(m.essence?.[a.mod-1]>0))){
+   note(p,'조 창고에 있는 특수 재료 1개를 선택하세요');return false
+ }
+ if(!enough(m.stock,cost)){note(p,'창고에 물자가 부족해요');return false}
+ cost.forEach((n,i)=>m.stock[i]-=n)
+ if(lv===4)m.essence[a.mod-1]--
+ record(m,p,'upgrades')
+ return true
 }
 function forge(m,p,a){
  const w=a.weapon
@@ -25,16 +39,16 @@ function forge(m,p,a){
  if(![0,1,2].includes(w))return
  const lv=gearLevel(m,w),cost=forgeCost(w,lv)
  if(!cost||a.level!==lv)return note(p,'현재 무기 레벨을 확인하세요')
- if(!enough(m.stock,cost))return note(p,'창고에 물자가 부족해요')
- cost.forEach((n,i)=>m.stock[i]-=n)
+ if(!payUpgrade(m,p,a,lv,cost))return
  m.gear??=[1,1,1]
- m.gear[w]=lv+1;record(m,p,'upgrades')
+ m.gear[w]=lv+1
+ if(lv===4)(m.gearMods??=[0,0,0])[w]=a.mod
  emit(m,'forge',p)
  note(p,'공용 '+weapons[w]+' Lv.'+(lv+1)+' 강화 완료')
 }
-export const empty=()=>({bank:newBank(),shop:null,records:[],gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
+export const empty=()=>({bank:newBank(),shop:null,records:[],gear:[1,1,1],gearMods:[0,0,0],essence:emptyEssences(),survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
-export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
+export const hero=(id,name,token,now,look)=>({id,name,look:validLook(look)?look:id*20,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
 const note=(p,msg)=>{p.message=msg;p.msgId=(p.msgId||0)+1}
 function placeStructure(m,p,a){
@@ -49,7 +63,8 @@ function placeStructure(m,p,a){
  record(m,p,'builds');p.builds++;emit(m,'build',s)
  note(p,model(s).name+' 설치 완료')
 }
-function use(m,p,i,cmd){
+function use(m,p,a){
+ const {site:i,cmd}=a
  const s=siteAt(m,i),b=m.build[i]||s
  if(!s||s.kind==='shop'||!within(s,p))return note(p,'조금 더 가까이 가세요')
  const opt=options(m,p,i).find(a=>a.cmd===cmd)
@@ -85,14 +100,15 @@ function use(m,p,i,cmd){
    emit(m,'build',s)
    return
  }
- if(!enough(m.stock,opt.cost))return note(p,'기지 창고의 물자가 부족해요')
- opt.cost.forEach((n,k)=>m.stock[k]-=n)
  if(cmd==='mend'){
+   if(!enough(m.stock,opt.cost))return note(p,'기지 창고의 물자가 부족해요')
+   opt.cost.forEach((n,k)=>m.stock[k]-=n)
    const before=b.hp
    b.hp=Math.min(b.max,b.hp+(i===0?190:145)+35*(p.skills?.[4]||0))
    record(m,p,'repairs').healed+=b.hp-before
  }else{
-   record(m,p,'upgrades')
+   if(!payUpgrade(m,p,a,b.lv,opt.cost))return
+   if(b.lv===4)b.mod=a.mod
    b.lv++
    if(i===0){b.max+=180;b.hp=Math.min(b.max,b.hp+250)}
    else b.hp=b.max=durability(s,b.lv)
@@ -102,7 +118,7 @@ function use(m,p,i,cmd){
 }
 function purchase(m,p,a){
  const shop=nightShop(m)
- if(!shop||a.day!==m.day)return note(p,'야간 상점은 5일차부터 밤에만 열려요.')
+ if(!shop||a.day!==m.day)return note(p,'지금은 야간 상점이 열리지 않았어요.')
  if(!within(shop,p))return note(p,'야간 상점 가까이 이동하세요.')
  const {item,n}=a
  if(!Number.isInteger(item)||item<0||item>=values.length||![1,5,10].includes(n))return note(p,'상품을 다시 선택하세요.')
@@ -116,7 +132,7 @@ function night(m){
  m.phase='night';m.count=0;m.delay=.7;m.left=0
  m.total=7+m.day*5+m.players.length*(m.day+1)+Math.ceil(m.players.length/2)
  m.party=m.players.length
- m.shop=m.day>=5?locateShop(m):null
+ m.shop=rollShop(m)
 }
 // A click fixes the direction for this swing, even if the player turns later.
 export function look(p,x,y){
@@ -148,9 +164,13 @@ export function command(m,p,a){
  const host=!m.team&&p.id===m.host
  if(a.cmd==='again'&&host&&(m.phase==='won'||m.phase==='lost')){
    const {players,host,serial}=m
-   Object.assign(m,empty(),{host,serial,players:players.map(q=>({...hero(q.id,q.name,q.token,q.seen),ack:q.ack}))})
+   Object.assign(m,empty(),{host,serial,players:players.map(q=>({...hero(q.id,q.name,q.token,q.seen,q.look),ack:q.ack}))})
  }else if(a.cmd==='start'&&host&&m.phase==='lobby'){m.phase='day';m.left=DAY_ONE}
  else if(a.cmd==='dusk'&&host&&m.phase==='day')night(m)
+ else if(a.cmd==='dress'&&m.phase==='lobby'&&validLook(a.look)){
+   p.look=a.look
+   note(p,'내 캐릭터 변경 완료')
+ }
  else if(a.cmd==='train'){
    if(!['lobby','day'].includes(m.phase)||p.revive)return note(p,'낮이나 대기실에서만 바꿀 수 있어요')
    const points=a.skills,limit=skillCap(m,p)
@@ -180,11 +200,11 @@ export function command(m,p,a){
      // Keep its aim, never shorten the cooldown or synthesize new presses.
      if(p.queuedStrike||p.cool>(m.practice?1e-6:.10))return
      look(p,a.aimX,a.aimY)
-     const shot={seq:a.seq,w:p.weapon,lv:gearLevel(m,p.weapon),rank:p.skills?.[p.weapon]||0,dx:p.aimX??p.face,dy:p.aimY??0}
+     const shot={seq:a.seq,w:p.weapon,lv:gearLevel(m,p.weapon),mod:m.gearMods?.[p.weapon]||0,rank:p.skills?.[p.weapon]||0,dx:p.aimX??p.face,dy:p.aimY??0}
      if(p.cool>1e-6)p.queuedStrike=shot
      else startStrike(m,p,shot)
    }else if(a.cmd==='place')placeStructure(m,p,a)
-   else if(Number.isInteger(a.site))use(m,p,a.site,a.cmd)
+   else if(Number.isInteger(a.site))use(m,p,a)
  }
 }
 export function control(p,input={},now=0){
@@ -217,9 +237,13 @@ function enemy(m,raider){
  let side=sides[(i+Math.floor(i/7))%sides.length],lane=(i+Math.floor(i/3))%3
  const type=raider?.type??waveType(m.day,i,m.total)
  const baseHP=[28,41,92,650,105,43,31,150,1050][type]+(m.day-1)*13
- const hp=Math.round(baseHP*(1+.21*(m.party-1))*(1+.08*lateBonus(m.day)))
+ const hp=Math.round(baseHP*(1+.21*(m.party-1))*(1+.16*lateBonus(m.day)))
  let pt=polar(side,(lane-1)*242+(i*41%105)-52,entry(side))
  m.enemies.push({...pt,raid:raider?.from,id:++m.serial,type,side,lane,hp,max:hp,cd:0,frost:0})
+}
+export function rollDrops(type,random=Math.random){
+ if(!elite(type)||type===7&&random()>=.18)return []
+ return Array.from({length:type===8?2:1},()=>1+Math.floor(random()*essences.length))
 }
 function hurt(m,e,n){
  if(e.hp<=0)return false
@@ -233,7 +257,13 @@ function hurt(m,e,n){
      if(m.kills%10===0)m.stock[2]++
      emit(m,'supply',anchor)
    }
-   emit(m,'die',e);return true
+   emit(m,'die',e)
+   if(elite(e.type))for(const id of rollDrops(e.type)){
+     m.essence??=emptyEssences()
+     m.essence[id-1]++
+     emit(m,'drop'+id,e)
+   }
+   return true
  }
  return false
 }
@@ -249,12 +279,43 @@ function towerTarget(m,p,r){
  }
  return target
 }
+function chainTarget(m,first,groundOnly=false){
+ let closest=null,best=72
+ for(const e of m.enemies){
+   if(!e.hp||e===first||groundOnly&&e.type>=6)continue
+   const d=dist(first,e)
+   if(d<=best){closest=e;best=d}
+ }
+ return closest
+}
+function inflictChill(e){
+ e.chill=1.5
+ e.frost=Math.max(e.frost||0,1.5)
+}
+// Chain and heal only once per swing/arrow, even for area weapons. Only
+// direct hits can trigger the effect. Secondary damage never chains again.
+function enchantedHit(m,source,mod,e,damage,deal,groundOnly=false){
+ deal(e,mod===1&&elite(e.type)?damage*1.3:damage)
+ if(mod===1&&elite(e.type))emit(m,'ember',e)
+ if(mod===2&&e.hp)inflictChill(e)
+ if(mod===3){
+   const next=chainTarget(m,e,groundOnly)
+   if(next){deal(next,damage*.45);emit(m,'arc',e,next)}
+ }
+ if(mod===4&&source.hp>0){
+   const tower=source.kind==='tower',before=source.hp
+   source.hp=Math.min(tower?source.max:100,before+(tower?14:6))
+   if(source.hp>before)emit(m,'bloom',source)
+ }
+}
 function volley(m,b,e,power){
- const lv=b.lv,kind=b.variant
+ const lv=growth(b.lv),kind=b.variant
  emit(m,['tower','ice','fire'][kind||0],b,e)
  b.cd=model(b).delay
- if(!kind)return hurt(m,e,(10+7*lv)*power)
- hurt(m,e,(kind===1?5+4*lv:9+6*lv)*power)
+ const damage=(!kind?10+7*lv:kind===1?5+4*lv:9+6*lv)*power
+ if(b.mod)enchantedHit(m,b,b.mod,e,damage,(victim,n)=>hurt(m,victim,n))
+ else hurt(m,e,damage)
+ if(!kind)return
  // A new hit refreshes duration. It cannot postpone a tick, stack the
  // same slow or replace a stronger fire with a weaker one.
  for(const victim of m.enemies){
@@ -276,10 +337,18 @@ function progressStrike(m,p,power){
  if(!s.released){
    record(m,p,'attacks');s.released=true;s.x=p.x;s.y=p.y
  }
- const hit=e=>{
-   const hp=e.hp,killed=hurt(m,e,weapon.damage*power)
+ const deal=(e,n)=>{
+   const hp=e.hp,killed=hurt(m,e,n)
    const row=record(m,p,'damage',hp-e.hp)
    if(killed){row.kills++;p.kills++}
+ }
+ let triggered=false
+ const hit=e=>{
+   const damage=weapon.damage*power
+   if(s.mod&&(s.mod<=2||!triggered)){
+     triggered=true
+     enchantedHit(m,p,s.mod,e,damage,deal,s.w===0)
+   }else deal(e,damage)
  }
  if(s.w===0){
    for(const e of m.enemies){
@@ -312,7 +381,7 @@ function hitDefense(m,e,obj,point){
  const core=m.build[0],player=obj.weapon!=null
  if(player&&obj.safeUntil>m.clock)return
  const baseDamage=[8,12,21,46,16,13,10,23,48][e.type]+m.day*2
- let dmg=Math.round(baseDamage*(1+.05*lateBonus(m.day)))
+ let dmg=Math.round(baseDamage*(1+.095*lateBonus(m.day)))
  if(player)dmg=Math.round(dmg*.64*(1-.1*(obj.skills?.[3]||0)))
  if(obj.kind==='wall'){
    if(e.type===4)dmg*=3
@@ -320,6 +389,16 @@ function hitDefense(m,e,obj,point){
    if(obj.variant===2&&e.type!==5&&e.type!==8){
      emit(m,'thorn',obj,e);hurt(m,e,6+8*obj.lv)
    }
+ }
+ if(obj===core||obj.kind==='wall'){
+   if(obj.mod===1){hurt(m,e,32);emit(m,'ember',e)}
+   if(obj.mod===2&&e.hp)inflictChill(e)
+   if(obj.mod===3){
+     hurt(m,e,20)
+     const next=chainTarget(m,e)
+     if(next){hurt(m,next,20);emit(m,'arc',e,next)}
+   }
+   if(obj.mod===4)dmg=Math.max(1,dmg-12)
  }
  obj.hp=Math.max(0,obj.hp-dmg)
  emit(m,e.type===4?'smash':'hit',e,point,dmg)
@@ -408,7 +487,6 @@ function step(m,dt){
  if(m.pings?.length)m.pings=m.pings.filter(sig=>m.clock-sig.t<6-1e-8)
  m.effects=m.effects.filter(f=>m.clock-f.t<.85)
  const inNight=m.phase==='night'
- if(inNight&&m.day>=5&&!m.shop)m.shop=locateShop(m)
  if(inNight||m.phase==='day')m.survived=(m.survived||0)+dt
  if(m.phase==='day'){
    m.left-=dt
@@ -424,7 +502,7 @@ function step(m,dt){
    m.raidWait=(m.raidWait||0)-dt
    if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=m.practice?.65:Math.max(.48,2.3-.28*(m.day-3))}
  }
- const power=1+.22*(m.build[0].lv-1)
+ const power=corePower(m.build[0].lv)
  for(let p of m.players){
    if(p.revive>0){
      delete p.strike;delete p.queuedStrike
@@ -465,7 +543,9 @@ function step(m,dt){
    }
    const pace=enemySpeed(e,m.day)
    if(e.frost)e.frost=Math.max(0,e.frost-dt)
-   e.cd=Math.max(0,e.cd-dt);e.flash=Math.max(0,(e.flash||0)-dt)
+   const cdStep=e.chill>0?dt*(e.type===3||e.type===8?.88:.75):dt
+   if(e.chill)e.chill=Math.max(0,e.chill-dt)
+   e.cd=Math.max(0,e.cd-cdStep);e.flash=Math.max(0,(e.flash||0)-dt)
    enemyTurn(m,e,dt,pace)
    if(m.phase==='lost')return
  }
@@ -484,10 +564,10 @@ export function advance(m,elapsed){
 }
 
 // Solo runs use the same automatic day timer as shared rooms.
-export function newPractice(name){
+export function newPractice(name,look){
  const m=empty()
  m.practice=true;m.bank.gold=30
- m.players.push({...hero(0,name,'',0),online:true})
+ m.players.push({...hero(0,name,'',0,look),online:true})
  command(m,m.players[0],{cmd:'start',seq:1})
  return m
 }

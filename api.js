@@ -24,7 +24,7 @@ export function keepPlayers(m,keep){
 export function expose(m,code,token,version,now){
  const self=m.players.find(p=>p.token===token)
  if(!self)return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
- const {inbox,records,...state}=m
+ const {inbox,records,shopSeed,...state}=m
  const players=m.players.map(({token,sid,actor,seen,input,motionAt,credit,packet,queuedStrike,...p})=>({...p,online:now-seen<6000,moving:!!(input.x||input.y||input.goal)}))
  return {code,version,you:self.id,received:self.packet||0,stamp:now,state:{...state,players,report:roundReport(m)}}
 }
@@ -70,7 +70,7 @@ async function createRoom(db,data,code,token,now,name){
  const school=data.op==='teach',count=school?data.count:0
  if(school&&(!Number.isInteger(count)||count<1||count>maxTeams))return {error:'1~'+maxTeams+'개 조 중에서 선택하세요'}
  let base=school?{directory:true,teacher:token,count}:empty()
- if(!school)base.players.push(hero(0,name,token,now))
+ if(!school)base.players.push(hero(0,name,token,now,data.look))
  await db.prepare('DELETE FROM rooms WHERE touched < ?').bind(now-classTTL).run()
  const args=[code,now,JSON.stringify(base)]
  for(let i=1;i<=count;i++)args.push(groupKey(code,i),now,JSON.stringify({...empty(),team:i,host:null,round:0}))
@@ -149,16 +149,20 @@ export function manage(root,teams,data,now){
    if(ended.length&&!anyLive)return {error:'다음 경기를 먼저 준비하세요.'}
    const ready=teams.filter(r=>(!team||team===r.team)&&r.game.phase==='lobby'&&activePlayers(r.game,now).length)
    if(!ready.length)return {error:'시작할 수 있는 조가 없어요'}
+   // Teams may reach dusk at different times. Share the lottery for this match.
+   root.shopSeed??=crypto.getRandomValues(new Uint32Array(1))[0]
    for(const r of ready){
+     r.game.shopSeed=root.shopSeed
      r.game.phase='day';r.game.left=DAY_ONE;r.touched=now;r.dirty=true
    }
  }else if(cmd==='next'||cmd==='reset'){
    if(anyLive||!ended.length||cmd==='reset'&&(ended.length>1||ended[0].team!==team))
      return {error:'경기가 끝난 뒤 다음 경기를 준비할 수 있어요.'}
+   delete root.shopSeed
    for(const r of ended){
      const m=r.game
      r.game={...empty(),host:null,team:r.team,round:(m.round||0)+1,
-       players:activePlayers(m,now).map(p=>({...hero(p.id,p.name,p.token,p.seen),ack:p.ack,sid:p.sid}))}
+       players:activePlayers(m,now).map(p=>({...hero(p.id,p.name,p.token,p.seen,p.look),ack:p.ack,sid:p.sid}))}
      r.touched=now;r.dirty=true
    }
  }else return {error:'명령을 확인하세요'}
@@ -266,13 +270,13 @@ export function watchView(row,team,now){
  extendMap(game)
  const {phase,day,clock,survived,left,count,total,round,kills,build,pieces,enemies,effects,stock,forfeit,champion}=game
  const players=game.players.map(p=>{
-   const {id,name,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
+   const {id,name,look,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
    const online=now-p.seen<6000
-   return {id,name,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered,online,
+   return {id,name,look,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered,online,
      moving:online&&!!(p.input.x||p.input.y||p.input.goal)}
  })
  return {version:row.version,state:{team,phase,day,clock,survived,left,count,total,round,kills,build,
-   pieces,enemies,effects,stock,players,forfeit,champion,gear:game.gear,shop:game.shop,pings:game.pings,gold:game.bank?.gold??10,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
+   pieces,enemies,effects,stock,players,forfeit,champion,gear:game.gear,gearMods:game.gearMods,essence:game.essence,shop:game.shop,pings:game.pings,gold:game.bank?.gold??10,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
 }
 export async function request(db,data,now=Date.now(),hops=0){
  if(!data||!['create','join','sync','leave','teach','board','groups','manage','arena','watch'].includes(data.op))return {error:'잘못된 요청'}
@@ -331,7 +335,7 @@ export async function request(db,data,now=Date.now(),hops=0){
      if(m.team&&finished(m))return {error:'게임이 끝난 조입니다'}
      if(m.players.length>=4)return {error:'이미 네 명이 참여한 조입니다'}
      let id=[0,1,2,3].find(i=>!m.players.some(q=>q.id===i))
-     p=hero(id,name,token,now)
+     p=hero(id,name,token,now,data.look)
      if(m.team)p.sid=crypto.randomUUID()
      m.players.push(p)
      if(!m.team&&m.players.length===1)m.host=p.id

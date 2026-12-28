@@ -1,7 +1,7 @@
 import {trackMotion} from './motion.js'
 import {draw,spot,symbol} from './art.js'
 import {duration,playing} from './economy.js'
-import {colors,weapons,cap,defenses,gearLevel,skills} from './world.js'
+import {essenceOf,essences,colors,weapons,cap,defenses,gearLevel,skills} from './world.js'
 
 // The spectator never joins a team or runs its simulation. Frames between
 // read-only snapshots interpolate positions and animate the last known events.
@@ -52,19 +52,21 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
      m.phase==='lobby'?'시작 대기':m.forfeit?'전원 퇴장':m.phase==='lost'?'기지 함락':m.team+'조 우승!'
    const goods=['wood','rock','gem','coin'].map((kind,i)=>
     '<span title="'+['목재','돌','수정','금화'][i]+'">'+symbol(kind,21)+(i===3?m.gold:m.stock[i])+'</span>').join('')
+   const bound=id=>essenceOf(id)?' · '+essenceOf(id).name:''
+   const rare=essences.map((r,i)=>m.essence?.[i]?'<span style="color:'+r.color+'">'+r.name+' '+m.essence[i]+'</span>':'').filter(Boolean).join(' · ')
    update($('watchStats'),`
      <div class="watchTime"><div class="row"><b>${m.day}일차</b><strong>${wave}</strong></div>
      <div class="row"><span>생존 ${duration(m.survived||0)}</span><span>처치 ${m.kills}</span></div></div>
-     <div class="watchKeep"><div class="row"><b>기지 Lv.${base.lv}</b><span>${base.hp} / ${base.max}</span></div>
+     <div class="watchKeep"><div class="row"><b>기지 Lv.${base.lv}${bound(base.mod)}</b><span>${base.hp} / ${base.max}</span></div>
      <div class="meter"><i style="width:${base.hp/base.max*100}%"></i></div>
      <div class="row"><span>${symbol('wallBuild',28)}방벽 ${walls}</span><span>${symbol('towerBuild',28)}화살탑 ${m.pieces.length-walls}</span></div>
      ${census?'<div class="watchBuilds">'+census+'</div>':''}
-     <div class="row">${goods}</div></div>`)
+     <div class="row">${goods}</div>${rare?'<div class="watchBuilds">'+rare+'</div>':''}</div>`)
    update($('watchRoster'),m.players.map(p=>`
      <button data-follow="${p.id}" aria-pressed="${follow===p.id}" title="${skills.map((s,i)=>s.name+' '+(p.skills?.[i]||0)).join(' / ')} · 건설/정비 ${p.builds}회 · 채집 ${p.gathered}개">
        ${symbol(['sword','bow','wand'][p.weapon],28)}
        <span><b style="color:${colors[p.id]}">${safe(p.name)}</b>
-       <small>${weapons[p.weapon]} Lv.${gearLevel(m,p.weapon)}</small>
+       <small>${weapons[p.weapon]} Lv.${gearLevel(m,p.weapon)}${bound(m.gearMods?.[p.weapon])}</small>
        <small>${!p.online?'재연결 중':p.revive?'부활 '+Math.ceil(p.revive)+'초':'체력 '+Math.ceil(p.hp)} · ${p.kills} 처치</small></span>
      </button>`).join('')||'<p>참가 대기 중</p>')
  }
