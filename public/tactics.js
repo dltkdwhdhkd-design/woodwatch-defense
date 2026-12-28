@@ -1,4 +1,5 @@
 import {colors,cap,nightly,sides,sites,polar,items,towerRange,terrainWidth,terrainHeight,entry} from './world.js'
+import {monsters,specialty} from './economy.js'
 import {symbol} from './art.js'
 
 const W=1680,H=1260
@@ -68,7 +69,11 @@ function chart(canvas,m,me,t,full){
  for(const e of m.enemies){
    const r=(full?11:17)+(e.type===3?6:0)
    circle(e.x,e.y,r+3,e.raid?'#ffdb42':'#561832',true)
-   circle(e.x,e.y,r,'#ff4d57',true)
+   circle(e.x,e.y,r,({4:'#ff9c3a',5:'#ffe272',6:'#ef86ff'})[e.type]||'#ff4d57',true)
+   if(full&&e.type>=4){
+     g.fillStyle='#fff';g.font='bold 22px Pixel';g.textAlign='center'
+     g.fillText(['망','궁','비'][e.type-4],e.x,e.y-18)
+   }
  }
  for(const p of m.players){
    const r=full?16:26
@@ -97,7 +102,7 @@ export function tactics({panel,modal,game,send,toast}){
    if(modal.open){if($('mapBoard'))modal.close();return}
    const legend=items.concat('보급 상자').map((v,i)=>'<span>'+symbol(['wood','rock','gem','chest'][i],22)+v+'</span>').join('')
    panel('전술 지도','<div id="mapLine"></div><canvas id="mapBoard" width="840" height="630" aria-label="전술 지도에서 지원 요청할 위치 선택"></canvas>'+
-     '<div id="mapKey">'+legend+'<span><i></i>적</span></div>'+
+     '<div id="mapKey">'+legend+'<span><i></i>적</span><span>망 파괴병 · 궁 해골 궁수 · 비 밤박쥐</span></div>'+
      '<div class="mapNote">'+(m.practice?'지도를 누르면 6초간 위치를 표시해요.':'지도를 누르면 조원에게 6초간 지원 신호를 보냅니다.')+'</div>')
    const board=$('mapBoard')
    board.onclick=e=>{
@@ -124,7 +129,7 @@ export function tactics({panel,modal,game,send,toast}){
    if(board){
      chart(board,m,me,now/1000,true)
      const dirs=nightly[Math.min(4,m.day-1)].map(i=>sides[i]).join(' · ')
-     const summary=m.phase==='day'?'밤 습격  '+dirs+'　'+Math.ceil(m.left)+'초 전':'전장에 있는 적 '+m.enemies.length+'마리'
+     const summary=m.phase==='day'?'주력 '+monsters[specialty(m.day)]+' · '+dirs+'　'+Math.ceil(m.left)+'초 전':'전장에 있는 적 '+m.enemies.length+'마리'
      const line=$('mapLine')
      if(!(board.hint>now)&&line.textContent!==summary)line.textContent=summary
    }else if(!$('radar').hidden&&$('miniMap').clientWidth)chart($('miniMap'),m,me,now/1000,false)

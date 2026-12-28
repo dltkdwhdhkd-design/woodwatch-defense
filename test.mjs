@@ -663,3 +663,143 @@ test('frost and fire share splash area, expire and serialize to players and spec
  assert.equal(b.hp,80)
  assert.equal(a.hp,56)
 })
+
+import {skillCap,gearLevel,emptySkills} from './public/world.js'
+import {weaponStats} from './public/sim.js'
+import {fares,waveType,forecast} from './public/economy.js'
+const orderFor=(m,p)=>(cmd,fields={})=>command(m,p,{...fields,cmd,seq:p.ack+1})
+function nightLab(type,x,y){
+ const m=newPractice('시험'),p=m.players[0]
+ p.x=-350;p.y=-250
+ m.phase='night';m.total=m.count=1
+ const e={...dummy(99,x,y,500),type}
+ m.enemies=[e]
+ return {m,e,p}
+}
+test('breaker diverts to nearby walls and deals triple structure damage',()=>{
+ const {m,e}=nightLab(4,0,132)
+ const wall={kind:'wall',variant:0,x:55,y:109,side:0,hp:150,max:150,lv:1}
+ m.pieces.push(wall)
+ advance(m,.15);assert(e.x>0)
+ advance(m,.9);assert.equal(wall.hp,150-54)
+ assert(m.effects.some(f=>f.type==='smash'))
+})
+test('archer telegraphs a stationary point, can be dodged and ignores distant spike retaliation',()=>{
+ const {m,e,p}=nightLab(5,0,200)
+ p.x=0;p.y=100
+ advance(m,.1)
+ assert.equal(e.y,200)
+ assert.equal(e.aim.y,100)
+ const snapshot=unpackReply(JSON.parse(JSON.stringify(packReply({state:m}))))
+ assert.equal(snapshot.state.enemies[0].aim.y,100)
+ p.x=50;advance(m,.8)
+ assert.equal(p.hp,100)
+ assert(m.effects.some(f=>f.type==='bolt'))
+ const spike={kind:'wall',variant:2,x:0,y:133,side:0,hp:190,max:190,lv:1}
+ m.pieces=[spike];p.x=-350
+ advance(m,2)
+ assert.equal(spike.hp,175);assert.equal(e.hp,500)
+ assert.equal(m.build[0].hp,600)
+})
+test('bats cross walls, ignore swords and get priority from normal arrow towers',()=>{
+ const {m,e}=nightLab(6,0,125)
+ m.pieces.push({kind:'wall',variant:2,x:0,y:80,side:0,hp:190,lv:1})
+ advance(m,1.6)
+ assert(e.y<50);assert(m.build[0].hp<600);assert.equal(m.pieces[0].hp,190)
+ const {m:arena,fire,hp,p}=combat(0,[[36,0]])
+ arena.enemies[0].type=6
+ fire(1,0);advance(arena,.5);assert.deepEqual(hp(),[150])
+ p.weapon=1;fire(1,0);advance(arena,.45);assert.deepEqual(hp(),[109])
+ p.weapon=2;advance(arena,.1);fire(1,0);advance(arena,.5);assert.deepEqual(hp(),[53])
+ const lab=nightLab(6,0,196)
+ lab.m.enemies.push(dummy(101,0,133))
+ lab.m.pieces=[{kind:'tower',variant:0,lv:1,x:0,y:100,hp:170}]
+ advance(lab.m,.05)
+ assert.equal(lab.e.hp,483);assert.equal(lab.m.enemies[1].hp,100)
+})
+test('forecast matches each special wave, including the boss and the three paid raid variants',async()=>{
+ for(let d=1;d<15;d++){
+   const types=new Set(Array.from({length:15},(_,i)=>waveType(d,i)).filter(t=>t>=3))
+   assert.deepEqual(types,new Set(forecast(d)))
+ }
+ for(const type of [4,5,6]){
+   const {trade,admin,call}=await setupClass([1,1])
+   await admin('start')
+   assert.equal((await trade(1,1,'raid',{to:2,n:1,type})).gold,30-fares[type])
+   const r=unpackReply(JSON.parse(JSON.stringify(packReply(await call(0,'watch',2)))))
+   assert.equal(r.state.bank.queue[0].type,type)
+   const m=newPractice('연습')
+   assert.equal(deal(m,null,{kind:'raid',type,n:1,id:token(1)}),'')
+   orderFor(m,m.players[0])('dusk');advance(m,.1)
+   assert.equal(m.enemies[0].type,type)
+ }
+})
+test('players freely mix talents, reassign by day and earn the same points at dawn',()=>{
+ const m=newPractice('A'),p=m.players[0],q=hero(1,'B','',0)
+ m.players.push(q)
+ const send=orderFor(m,p)
+ assert.equal(skillCap(m,p),3)
+ for(const invalid of [[4,0,0,0,0,0],[3,1,0,0,0,0],[1,-1,0,0,0,0],[1],[0,1.1,0,0,0,0],null])
+   send('train',{skills:invalid})
+ assert.deepEqual(p.skills,emptySkills())
+ send('train',{skills:[1,0,1,1,0,0]})
+ assert.deepEqual(p.skills,[1,0,1,1,0,0])
+ assert.deepEqual(q.skills,emptySkills())
+ send('train',{skills:[0,2,0,0,0,1]})
+ const pos=sites[1];p.x=pos.x;p.y=pos.y
+ send('take',{site:1});assert.equal(p.bag[0],8)
+ send('dusk');send('train',{skills:emptySkills()})
+ assert.equal(p.skills[1],2)
+ p.kills=20;m.count=m.total;advance(m,.05)
+ assert.equal(skillCap(m,p),5);assert.equal(skillCap(m,q),5)
+ m.day=9;assert.equal(skillCap(m,q),12)
+})
+test('team forge checks location, phase, cost, stale upgrades and strike stats',()=>{
+ const m=newPractice('A'),p=m.players[0],q=hero(1,'B','',0),send=orderFor(m,p)
+ m.players.push(q)
+ const offer={weapon:1,level:1}
+ p.x=100;send('forge',offer);assert.equal(gearLevel(m,1),1)
+ p.x=0;send('forge',offer);send('forge',offer)
+ assert.deepEqual(m.stock,[31,17,2])
+ assert.equal(gearLevel(m,1),2)
+ orderFor(m,q)('train',{skills:[0,3,0,0,0,0]})
+ q.x=q.y=0;m.enemies=[dummy(50,250,0)]
+ orderFor(m,q)('attack',{aimX:1,aimY:0})
+ assert.equal(q.strike.rank,3)
+ send('forge',{...offer,level:2});assert.equal(gearLevel(m,1),3)
+ advance(m,.6)
+ assert.equal(m.enemies[0].hp,100-weaponStats(1,2,3).damage)
+ send('forge',{weapon:2,level:1});assert.equal(gearLevel(m,2),1)
+ assert.equal(weaponStats(0,3,2).range,68)
+ assert.equal(weaponStats(2,3,3).blast,78)
+ m.stock=[99,99,99];send('dusk');send('forge',{weapon:0,level:1})
+ assert.equal(gearLevel(m,0),1)
+})
+test('survival, field repairs and shared resources work without a class assignment',()=>{
+ const {m,p}=nightLab(1,0,85)
+ p.x=0;p.y=84;p.skills=[0,0,0,3,0,0]
+ advance(m,.15);assert.equal(p.hp,94)
+ m.phase='day';p.skills=[0,0,0,0,3,0];p.y=0
+ const send=orderFor(m,p)
+ m.build[0].hp=100;send('mend',{site:0});assert.equal(m.build[0].hp,395)
+ m.kills=9;m.enemies=[dummy(20,35,0,10)]
+ const before=[...m.stock]
+ send('attack',{aimX:1,aimY:0});advance(m,.4)
+ assert.deepEqual(m.stock,before.map((v,i)=>v+(i?1:2)))
+})
+test('teacher, teammates and moved players see the correct skills and team weapon levels',async()=>{
+ const {call,admin}=await setupClass([2,1])
+ const skills=[0,2,0,0,1,0]
+ await call(1,'sync',1,{actions:[{cmd:'train',seq:1,skills}]})
+ await admin('start')
+ await call(1,'sync',1,{actions:[{cmd:'forge',seq:2,weapon:1,level:1}]})
+ const watch=unpackReply(JSON.parse(JSON.stringify(packReply(await call(0,'watch',1)))))
+ assert.deepEqual(watch.state.players[0].skills,skills)
+ assert.equal(watch.state.gear[1],2)
+ const before=(await call(0,'board')).classroom[0].members.find(s=>s.seat===0)
+ await admin('move',1,{student:before.id,to:2})
+ const moved=await call(1,'sync',1)
+ assert.equal(moved.state.team,2)
+ assert.deepEqual(moved.state.players.find(q=>q.id===moved.you).skills,skills)
+ assert.equal(moved.state.gear[1],1)
+})

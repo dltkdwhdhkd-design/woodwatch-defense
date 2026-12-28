@@ -171,13 +171,13 @@ export function watchView(row,team,now){
  extendMap(game)
  const {phase,day,clock,survived,left,count,total,round,kills,build,pieces,enemies,effects,stock,forfeit}=game
  const players=game.players.map(p=>{
-   const {id,name,x,y,hp,weapon,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
+   const {id,name,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
    const online=now-p.seen<6000
-   return {id,name,x,y,hp,weapon,face,aimX,aimY,strike,hit,revive,kills,builds,gathered,online,
+   return {id,name,x,y,hp,weapon,skills,earned,face,aimX,aimY,strike,hit,revive,kills,builds,gathered,online,
      moving:online&&!!(p.input.x||p.input.y||p.input.goal)}
  })
  return {version:row.version,state:{team,phase,day,clock,survived,left,count,total,round,kills,build,
-   pieces,enemies,effects,stock,players,forfeit,pings:game.pings,gold:game.bank?.gold??30,extra:game.bank?.queue.length||0}}
+   pieces,enemies,effects,stock,players,forfeit,gear:game.gear,pings:game.pings,gold:game.bank?.gold??30,incoming:game.bank?.queue.map(q=>q.type),extra:game.bank?.queue.length||0}}
 }
 export async function request(db,data,now=Date.now(),hops=0){
  if(!data||!['create','join','sync','leave','teach','board','groups','manage','arena','watch'].includes(data.op))return {error:'잘못된 요청'}

@@ -14,18 +14,24 @@ export function packReply(reply){
  }
  const players=m.players.map(p=>{
    const s=p.strike
+   // Two bits per skill, four for earned points, above the motion flags.
+   const kit=(p.skills||[]).reduce((bits,n,i)=>bits|(n<<(3+i*2)),(p.earned||0)<<15)
    const data=[p.id,p.name,pos(p.x),pos(p.y),Math.ceil(p.hp),p.weapon,p.face,unit(p.aimX??p.face),unit(p.aimY??0),
-     pos(p.revive),p.kills,p.builds,p.gathered,+p.online|(+p.moving<<1)|(+!!p.hit<<2),
-     s?[s.seq,unit(s.t),s.w,unit(s.dx),unit(s.dy),pos(s.x),pos(s.y),+!!s.done,pos(s.distance||0)]:0]
+     pos(p.revive),p.kills,p.builds,p.gathered,+p.online|(+p.moving<<1)|(+!!p.hit<<2)|kit,
+     s?[s.seq,unit(s.t),s.w,unit(s.dx),unit(s.dy),pos(s.x),pos(s.y),+!!s.done,pos(s.distance||0),s.lv||1,s.rank||0]:0]
    if(p.id===reply.you)data.push(p.bag,p.ack,p.life||0,p.msgId||0,p.message)
    return data
  })
  const pieces=m.pieces.map(s=>[s.id,+(s.kind==='tower'),s.side,s.x,s.y,s.lv,s.hp,s.max,s.variant||0])
- const enemies=m.enemies.map(e=>[e.id,e.type,pos(e.x),pos(e.y),e.hp,e.max,pos(e.cd),+(e.flash>0),e.raid,+(e.frost>0)|(+!!e.burnTicks<<1)])
+ const enemies=m.enemies.map(e=>{
+   const frame=[e.id,e.type,pos(e.x),pos(e.y),e.hp,e.max,pos(e.cd),+(e.flash>0),e.raid,+(e.frost>0)|(+!!e.burnTicks<<1)]
+   if(e.aim)frame.push(pos(e.aim.x),pos(e.aim.y),unit(e.aim.left))
+   return frame
+ })
  const effects=m.effects.filter(f=>clock-f.t<.56).map(f=>[f.id,f.type,pos(f.x),pos(f.y),pos(f.u),pos(f.v),unit(f.t)])
  return {...meta,wire:2,state:{team,host,round,phase,day,clock:unit(clock),survived:unit(survived||0),left:unit(left),
-   count,total,kills,stock,forfeit,core:m.build[0],ready,players,pieces,enemies,effects,
-   gold:m.bank?.gold??m.gold,extra:m.bank?.queue.length??m.extra,notice:m.bank?.notice||undefined,pings:m.pings}}
+   count,total,kills,stock,gear:m.gear,forfeit,core:m.build[0],ready,players,pieces,enemies,effects,
+   incoming:m.bank?.queue.length?m.bank.queue.map(q=>q.type):m.incoming,gold:m.bank?.gold??m.gold,extra:m.bank?.queue.length??m.extra,notice:m.bank?.notice||undefined,pings:m.pings}}
 }
 export function unpackReply(reply){
  if(reply.wire!==2)return reply
@@ -35,17 +41,19 @@ export function unpackReply(reply){
  m.players=m.players.map(([id,name,x,y,hp,weapon,face,aimX,aimY,revive,kills,builds,gathered,flags,s,bag,ack,life,msgId,message])=>{
    const p={id,name,x,y,hp,weapon,face,aimX,aimY,revive,kills,builds,gathered,
      online:!!(flags&1),moving:!!(flags&2),hit:!!(flags&4)}
+   p.skills=Array.from({length:6},(_,i)=>(flags>>(3+i*2))&3)
+   p.earned=flags>>15
    if(s){
-     const [seq,t,w,dx,dy,x,y,done,distance]=s
-     p.strike={seq,t,w,dx,dy,x,y,done,distance}
+     const [seq,t,w,dx,dy,x,y,done,distance,lv=1,rank=0]=s
+     p.strike={seq,t,w,dx,dy,x,y,done,distance,lv,rank}
    }
    if(bag)Object.assign(p,{bag,ack,life,msgId,message})
    return p
  })
  m.pieces=m.pieces.map(([id,tower,side,x,y,lv,hp,max,variant=0])=>({id,variant,kind:tower?'tower':'wall',side,x,y,lv,hp,max}))
- m.enemies=m.enemies.map(([id,type,x,y,hp,max,cd,flash,raid,flags])=>({id,type,x,y,hp,max,cd,flash,raid,frost:flags&1,burnTicks:flags>>1}))
+ m.enemies=m.enemies.map(([id,type,x,y,hp,max,cd,flash,raid,flags,u,v,left])=>({id,type,x,y,hp,max,cd,flash,raid,frost:flags&1,burnTicks:flags>>1,aim:left!=null?{x:u,y:v,left}:null}))
  m.effects=m.effects.map(([id,type,x,y,u,v,t])=>({id,type,x,y,u,v,t}))
- m.bank={gold:m.gold,notice:m.notice||'',queue:Array(m.extra||0)}
+ m.bank={gold:m.gold,notice:m.notice||'',queue:m.incoming?.map(type=>({type}))||Array(m.extra||0)}
  delete reply.wire
  return reply
 }

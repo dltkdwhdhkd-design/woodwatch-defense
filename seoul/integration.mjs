@@ -34,10 +34,18 @@ test('Seoul service supports a complete class and isolates instructor operations
    const start=await call(0,'manage',0,{cmd:'start'})
    assert(start.classroom.every(g=>g.phase==='day'))
    const jobs=start.classroom.flatMap(g=>g.members.map(({name,seat})=>
-     call(+name,'sync',g.id,{packet:2,actions:[{cmd:'place',seq:1,kind:'wall',variant:seat%3,side:0,x:seat*70-105,y:81}]})))
+     call(+name,'sync',g.id,{packet:2,actions:[
+       {cmd:'train',seq:1,skills:[seat,0,0,0,0,3-seat]},
+       {cmd:'forge',seq:2,weapon:1,level:1},
+       {cmd:'place',seq:3,kind:'wall',variant:seat%3,side:0,x:seat*70-105,y:81}]})))
    assert((await Promise.all(jobs)).every(r=>r.state.players.length===4))
    const games=await Promise.all(start.classroom.map(g=>call(0,'watch',g.id)))
    assert(games.every(r=>r.state.pieces.length===4&&r.state.players.every(p=>!p.bag)))
+   for(const r of games){
+     assert.deepEqual(r.state.gear,[1,2,1])
+     assert.deepEqual(r.state.stock,[17,7,2])
+     for(const p of r.state.players)assert.deepEqual(p.skills,[p.id,0,0,0,0,3-p.id])
+   }
    const trade=(i,t,order)=>call(i,'arena',t,{order})
    const offer=uid(),student=+b.name,buyer=+a.name
    await trade(student,1,{kind:'list',item:0,n:3,unit:2,id:offer})

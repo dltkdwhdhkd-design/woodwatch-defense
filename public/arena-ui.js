@@ -1,5 +1,5 @@
 import {items} from './world.js'
-import {monsters,fares,values,raidLimit,playing,standings,marketCard,deal,duration} from './economy.js'
+import {monsters,counters,fares,values,raidLimit,playing,standings,marketCard,deal,duration} from './economy.js'
 
 export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back}){
  const $=id=>document.getElementById(id)
@@ -42,6 +42,7 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    return '<p>'+(solo?'내 기지에 몬스터를 불러 방어를 연습하세요. ':'낮에는 그날 밤에, 밤에는 바로 공격합니다. ')+'조마다 하루에 최대 '+raidLimit+'마리씩 보내고 받을 수 있어요.</p>'+
      (solo?'':opponents.length?'<label>상대 조<select id="opponent">'+opponents.map(g=>pick(g.id,g.id+'조 · '+g.day+'일차 · 기지 '+g.hp+'/'+g.max,g.id===target)).join('')+'</select></label>':'<p class="warn">상대할 다른 조가 아직 시작하지 않았어요.</p>')+
      '<div class="grades">'+monsters.map((s,i)=>'<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'">'+symbol('unit'+i,36)+'<span>'+s+'</span>'+coin(fares[i])+'</button>').join('')+'</div>'+
+     '<div class="raidHint">'+counters[grade]+'</div>'+
      '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+raidLimit+(dest?' · 대상이 더 받을 수 있는 수 '+(raidLimit-dest.received)+'마리':'')+'</p>'
  }
  function score(){

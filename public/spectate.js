@@ -1,7 +1,7 @@
 import {trackMotion} from './motion.js'
 import {draw,spot,symbol} from './art.js'
 import {duration,playing} from './economy.js'
-import {colors,weapons,cap,defenses} from './world.js'
+import {colors,weapons,cap,defenses,gearLevel,skills} from './world.js'
 
 // The spectator never joins a team or runs its simulation. Frames between
 // read-only snapshots interpolate positions and animate the last known events.
@@ -61,9 +61,10 @@ export function watchClass({post,code,token,groups,initial,safe,onClose}){
      ${census?'<div class="watchBuilds">'+census+'</div>':''}
      <div class="row">${goods}</div></div>`)
    update($('watchRoster'),m.players.map(p=>`
-     <button data-follow="${p.id}" aria-pressed="${follow===p.id}" title="${weapons[p.weapon]} · 건설/정비 ${p.builds}회 · 채집 ${p.gathered}개">
+     <button data-follow="${p.id}" aria-pressed="${follow===p.id}" title="${skills.map((s,i)=>s.name+' '+(p.skills?.[i]||0)).join(' / ')} · 건설/정비 ${p.builds}회 · 채집 ${p.gathered}개">
        ${symbol(['sword','bow','wand'][p.weapon],28)}
        <span><b style="color:${colors[p.id]}">${safe(p.name)}</b>
+       <small>${weapons[p.weapon]} Lv.${gearLevel(m,p.weapon)}</small>
        <small>${!p.online?'재연결 중':p.revive?'부활 '+Math.ceil(p.revive)+'초':'체력 '+Math.ceil(p.hp)} · ${p.kills} 처치</small></span>
      </button>`).join('')||'<p>참가 대기 중</p>')
  }
