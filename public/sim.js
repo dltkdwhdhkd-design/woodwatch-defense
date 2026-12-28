@@ -192,11 +192,15 @@ export function control(p,input={},now=0){
    {x:cap(input.goal.x,-edgeX,edgeX),y:cap(input.goal.y,-edgeY,edgeY),site:input.goal.site==null?null:1}:null
  p.input={goal,x:num(input?.x),y:num(input?.y)}
 }
+// Increase per-enemy pressure after the first dragon without adding more
+// networked entities or setting a hard cutoff on survival.
+const lateBonus=day=>Math.max(0,day-10)
 function enemy(m,raider){
  let i=raider?m.total+m.bank.queue.length:m.count++,sides=nightly[Math.min(4,m.day-1)]
  let side=sides[(i+Math.floor(i/7))%sides.length],lane=(i+Math.floor(i/3))%3
  const type=raider?.type??waveType(m.day,i,m.total)
- let hp=Math.round(([28,41,92,650,105,43,31,150,1050][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
+ const baseHP=[28,41,92,650,105,43,31,150,1050][type]+(m.day-1)*13
+ const hp=Math.round(baseHP*(1+.21*(m.party-1))*(1+.08*lateBonus(m.day)))
  let pt=polar(side,(lane-1)*242+(i*41%105)-52,entry(side))
  m.enemies.push({...pt,raid:raider?.from,id:++m.serial,type,side,lane,hp,max:hp,cd:0,frost:0})
 }
@@ -289,7 +293,8 @@ function progressStrike(m,p,power){
 }
 function hitDefense(m,e,obj,point){
  const core=m.build[0],player=obj.weapon!=null
- let dmg=[8,12,21,46,16,13,10,23,48][e.type]+m.day*2
+ const baseDamage=[8,12,21,46,16,13,10,23,48][e.type]+m.day*2
+ let dmg=Math.round(baseDamage*(1+.05*lateBonus(m.day)))
  if(player)dmg=Math.round(dmg*.64*(1-.1*(obj.skills?.[3]||0)))
  if(obj.kind==='wall'){
    if(e.type===4)dmg*=3

@@ -17,7 +17,7 @@ export const specialty=day=>[6,4,5][(day-1)%3]
 export function waveType(day,i,total){
  if(day%10===0&&i===(total==null?4:total-1))return 8
  if(day%10===5&&i===4)return 3
- if(day>=4&&i%24===12)return 7
+ if((day>=4&&i%24===12)||(day>=13&&i%24===18))return 7
  if(i%6===2)return specialty(day)
  if(day>=3&&i%12===5)return specialty(day+1)
  if(day>=3&&i%12===10)return specialty(day+2)

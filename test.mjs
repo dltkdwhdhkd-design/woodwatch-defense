@@ -1152,3 +1152,16 @@ test('class creation caps new rooms at eight teams with a maximum of four seats 
  assert.equal(r.classroom.length,8)
  assert((await request(db,{op:'join',code:r.code,team:9,token:token(2)})).error)
 })
+test('after the first dragon health and damage ramp up, with extra wyverns from day 13',()=>{
+ for(const day of [1,10,11,13,15,18]){
+   const m=newPractice('A')
+   m.day=day;m.left=.01;advance(m,.85)
+   const extra=Math.max(0,day-10)
+   assert.equal(m.enemies[0].hp,Math.round((28+13*(day-1))*(1+.08*extra)))
+   const lab=nightLab(0,0,15)
+   lab.m.day=day;advance(lab.m,.05)
+   assert.equal(600-lab.m.build[0].hp,Math.round((8+2*day)*(1+.05*extra)))
+   const types=Array.from({length:24},(_,i)=>waveType(day,i,80))
+   assert.equal(types.filter(k=>k===7).length,day>=13?2:day>=4?1:0)
+ }
+})
