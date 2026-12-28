@@ -43,7 +43,7 @@ test('Seoul service supports a complete class and isolates instructor operations
    assert(games.every(r=>r.state.pieces.length===4&&r.state.players.every(p=>!p.bag)))
    for(const r of games){
      assert.deepEqual(r.state.gear,[1,2,1])
-     assert.deepEqual(r.state.stock,[17,7,2])
+     assert.deepEqual(r.state.stock,[17,19,2])
      for(const p of r.state.players)assert.deepEqual(p.skills,[p.id,0,0,0,0,3-p.id])
    }
    const trade=(i,t,order)=>call(i,'arena',t,{order})
@@ -104,7 +104,7 @@ test('protected-day raid attempts and competing buyers commit only once and pres
    assert(raids.every(r=>r.error?.includes('첫날')))
    const states=await Promise.all([1,2,3].map(i=>ask(i,'arena')))
    assert.equal(states.reduce((n,r)=>n+r.gold,0),30)
-   assert.equal(states.reduce((n,r)=>n+r.stock[1],0),60)
+   assert.equal(states.reduce((n,r)=>n+r.stock[1],0),96)
    assert.deepEqual(states[0].teams.map(t=>t.received),[0,0,0])
  }finally{await ask(0,'manage',{cmd:'close'})}
 })

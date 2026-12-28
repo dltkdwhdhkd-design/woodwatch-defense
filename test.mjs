@@ -50,23 +50,23 @@ test('simultaneous collection of one pile and simultaneous spending cannot dupli
  let state=(await play(2,'sync')).state
  assert.equal(state.players.reduce((s,p)=>s+p.bag[0],0),7)
  await moveTo(sites[0]);await both({seq:3,cmd:'store',site:0})
- assert.deepEqual((await play(2,'sync')).state.stock,[47,20,3])
+ assert.deepEqual((await play(2,'sync')).state.stock,[47,32,3])
  await both({seq:4,cmd:'place',kind:'tower',side:0,x:81,y:62})
  state=(await play(2,'sync')).state
- assert.deepEqual(state.stock,[39,16,2])
+ assert.deepEqual(state.stock,[39,28,2])
  assert.equal(state.pieces.length,1)
  await both({seq:5,cmd:'place',kind:'wall',side:1,x:-77,y:-83})
  state=(await play(2,'sync')).state
- assert.deepEqual(state.stock,[36,15,2])
+ assert.deepEqual(state.stock,[36,27,2])
  assert.equal(state.pieces.length,2)
  await moveTo(state.pieces[1]);await both({seq:6,cmd:'improve',site:1001})
  state=(await play(2,'sync')).state
  assert.equal(state.pieces[1].lv,3)
- assert.deepEqual(state.stock,[27,3,1])
+ assert.deepEqual(state.stock,[27,15,1])
  await both({seq:7,cmd:'remove',site:1001})
  state=(await play(2,'sync')).state
  assert.equal(state.pieces.length,1)
- assert.deepEqual(state.stock,[39,16,2])
+ assert.deepEqual(state.stock,[39,28,2])
 })
 test('a prepared team continues past night five and can restart after defeat',()=>{
  let m=empty()
@@ -155,7 +155,7 @@ test('free placement, rotation, collision, validation and replay resistance',()=
    command(m,p,{...place,seq:p.ack+1,x,y,side})
  }
  assert.equal(m.pieces.length,1)
- assert.deepEqual(m.stock,[37,19,3])
+ assert.deepEqual(m.stock,[37,31,3])
  command(m,p,{...place,...corner,seq:++place.seq+100})
  assert.equal(m.pieces.length,2)
  assert.equal(m.pieces[1].side,1)
@@ -266,7 +266,7 @@ test('concurrent active input is retained per seat, processed once, and never le
  now+=250
  let s=await send(1,2,1)
  assert.equal(s.state.pieces.length,4)
- assert.deepEqual(s.state.stock,[28,16,3])
+ assert.deepEqual(s.state.stock,[28,28,3])
  assert(s.state.players.every(p=>p.ack===2))
  now+=300
  let another=await send(2,3,0)
@@ -416,7 +416,7 @@ test('teacher watch is read only at full capacity and never shares credentials',
  assert.equal(a.state.players[0].strike.dx,-.6)
  assert.equal(a.state.players[0].strike.dy,.8)
  assert.equal(a.state.players[0].weapon,2)
- assert.deepEqual(a.state.stock,[29,15,2])
+ assert.deepEqual(a.state.stock,[29,27,2])
  assert.deepEqual(a.state.pieces.map(s=>s.kind),['tower','wall'])
  assert.equal((await call(0,'watch',2)).state.pieces.length,0)
  for(let i=0;i<=5;i++)assert(!JSON.stringify(a).includes(auth(i)))
@@ -588,7 +588,7 @@ test('48 student classroom can send simultaneous night commands and view isolate
    assert.equal(state.team,team)
    assert.equal(state.pieces.length,4)
    assert(state.enemies.length>0)
-   assert.deepEqual(state.stock,[28,16,3])
+   assert.deepEqual(state.stock,[28,28,3])
    assert(state.players.every(p=>p.strike&&!p.bag))
  }
 })
@@ -766,7 +766,7 @@ test('team forge checks location, phase, cost, stale upgrades and strike stats',
  const offer={weapon:1,level:1}
  p.x=100;send('forge',offer);assert.equal(gearLevel(m,1),1)
  p.x=0;send('forge',offer);send('forge',offer)
- assert.deepEqual(m.stock,[31,17,2])
+ assert.deepEqual(m.stock,[31,29,2])
  assert.equal(gearLevel(m,1),2)
  orderFor(m,q)('train',{skills:[0,3,0,0,0,0]})
  q.x=q.y=0;m.enemies=[dummy(50,250,0)]
@@ -791,7 +791,7 @@ test('survival, field repairs and shared resources work without a class assignme
  m.kills=9;m.enemies=[dummy(20,35,0,10)]
  const before=[...m.stock]
  send('attack',{aimX:1,aimY:0});advance(m,.4)
- assert.deepEqual(m.stock,before.map((v,i)=>v+(i?1:2)))
+ assert.deepEqual(m.stock,before.map((v,i)=>v+(i===2?1:2)))
 })
 test('teacher, teammates and moved players see the correct skills and team weapon levels',async()=>{
  const {call,admin}=await setupClass([2,1])
@@ -1002,4 +1002,15 @@ test('a raid from team 1 to team 3 leaves team 2 untouched',async()=>{
  assert.deepEqual(m.bank.queue,[{type:0,from:1}])
  m.players[0].input={};m.left=.05;advance(m,2)
  assert.equal(m.enemies.filter(e=>e.raid===1&&e.type===0).length,1)
+})
+test('stone supplies: new stock, nearby and outlying quarries, regeneration',()=>{
+ for(const outer of [false,true]){
+   const m=newPractice('채석'),p=m.players[0],site=sites.findIndex(s=>s.item===1&&!!s.outer===outer)
+   assert.equal(m.stock[1],32)
+   p.x=sites[site].x;p.y=sites[site].y
+   orderFor(m,p)('take',{site})
+   assert.equal(p.bag[1],outer?15:10);assert.equal(m.build[site].ready-m.clock,14)
+   p.bag=[0,0,0];advance(m,13);orderFor(m,p)('take',{site});assert.equal(p.bag[1],0)
+   advance(m,1.1);orderFor(m,p)('take',{site});assert.equal(p.bag[1],outer?15:10)
+ }
 })

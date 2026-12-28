@@ -32,7 +32,7 @@ function forge(m,p,a){
  emit(m,'forge',p)
  note(p,'공용 '+weapons[w]+' Lv.'+(lv+1)+' 강화 완료')
 }
-export const empty=()=>({bank:newBank(),gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,20,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
+export const empty=()=>({bank:newBank(),gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,32,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
 export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
@@ -63,11 +63,11 @@ function use(m,p,i,cmd){
    if(b.ready>m.clock)return note(p,'다른 대원이 먼저 채집했어요')
    let room=18-bagSize(p)
    if(room<=0)return note(p,'배낭이 가득 찼어요. 기지에 보관하세요')
-   let loot=(s.outer?[[12,0,0],[0,10,0],[0,0,5],[7,6,5]]:[[7,0,0],[0,6,0],[0,0,3],[6,5,3]])[s.item]
+   let loot=(s.outer?[[12,0,0],[0,15,0],[0,0,5],[7,6,5]]:[[7,0,0],[0,10,0],[0,0,3],[6,5,3]])[s.item]
    if(s.item<3)loot[s.item]+=p.skills?.[5]||0
    let n=0
    loot.forEach((v,k)=>{let part=Math.min(room,v);room-=part;p.bag[k]+=part;n+=part})
-   b.ready=m.clock+(s.item===3?52:22)
+   b.ready=m.clock+(s.item===3?52:s.item===1?14:22)
    emit(m,'loot',s,p,n);p.gathered+=n
    earnGold(m,s.item===3?'chest':'gather',s.item===3?5:1)
    note(p,(s.item===3?'보급품':['목재','돌','수정'][s.item])+' +'+n+(room===0?' · 기지로 복귀하세요':''))
@@ -184,7 +184,7 @@ function hurt(m,e,n){
    earnGold(m,'kill',[1,2,4,10,5,4,3,7,22][e.type])
    // Every source of damage contributes, including thorns, fire and towers.
    if(m.kills%5===0){
-     m.stock[0]+=2;m.stock[1]++
+     m.stock[0]+=2;m.stock[1]+=2
      if(m.kills%10===0)m.stock[2]++
      emit(m,'supply',anchor)
    }

@@ -61,7 +61,7 @@ Deno.serve(local?{hostname:'127.0.0.1',port:18817}:{},async req=>{
    }
    return response
  }
- if(req.method==='GET')return Response.json({region,version:15},{headers})
+ if(req.method==='GET')return Response.json({region,version:16},{headers})
  if(req.method!=='POST'||Number(req.headers.get('content-length'))>4096)return new Response(null,{status:400,headers})
  return Response.json(await play(await req.text()),{headers})
 })
