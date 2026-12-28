@@ -25,24 +25,19 @@ export function waveType(day,i,total){
 }
 export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day>=4?[7]:[]),...(day%5===0?[waveType(day,4)]:[])]
 export const values=[2,3,6]
-export const raidLimit=12 // practice
+export const raidLimit=20
+export const raidCosts=[1,1,3,6,4,3,2,5,10]
 export const unlockDay=[2,3,4,6,5,5,4,7,11]
-export const raidCap=day=>day<2?0:Math.min(6,day)
-export const eliteCap=day=>day<4?0:day===4?1:2
+export const raidCap=day=>Math.min(raidLimit,Math.max(0,(day-1)*2))
 // Client quotes and server transactions use the same rules. The receiver's
 // allowance is shared across all attackers and lasts after enemies spawn.
 export function raidIssue(src,dst,type,n){
  if(!dst)return '진행 중인 상대 조를 선택하세요.'
  if(Math.min(src.day,dst.day)<2)return '첫날은 보호 기간이에요. 양쪽 모두 2일차부터 파견할 수 있어요.'
  if(Math.min(src.day,dst.day)<unlockDay[type])return monsters[type]+' 파견은 양쪽 모두 '+unlockDay[type]+'일차부터 가능해요.'
- if(src.sent+n>raidCap(src.day))return '우리 조의 오늘 파견 한도를 넘어요.'
- if(dst.received+n>raidCap(dst.day))return '상대 조가 오늘 받을 수 있는 수를 넘어요.'
- if(type===3||type===8){
-   if(dst.day%5===0)return '보스가 자연 등장하는 밤에는 보낼 수 없어요.'
-   if(n>1||src.kingSent||dst.kingReceived)return '오크 왕·드래곤은 합쳐서 하루에 한 조당 한 마리만 보내거나 받을 수 있어요.'
- }
- if(type>=2&&((src.eliteSent||0)+n>eliteCap(src.day)||(dst.eliteReceived||0)+n>eliteCap(dst.day)))
-   return '오크와 특수 적을 합친 하루 한도를 넘어요.'
+ const cost=n*raidCosts[type]
+ if(src.sentCost+cost>raidCap(src.day))return '우리 조의 오늘 파견 코스트가 부족해요.'
+ if(dst.receivedCost+cost>raidCap(dst.day))return '상대 조가 오늘 받을 수 있는 코스트를 넘어요.'
  return ''
 }
 // Smaller early income is shared by the whole classroom team.
@@ -71,8 +66,8 @@ export function standings(teams){
 }
 export function marketCard(m){
  return {id:m.team,report:roundReport(m),phase:m.phase,time:m.survived||0,day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,offer:m.bank?.offer,forfeit:m.forfeit,
-   eliteReceived:m.bank?.eliteReceived||0,kingReceived:!!m.bank?.kingReceived,
-   sent:m.bank?.sent||0,eliteSent:m.bank?.eliteSent||0,kingSent:!!m.bank?.kingSent,received:m.bank?.received||0}
+   sent:m.bank?.sent||0,received:m.bank?.received||0,
+   sentCost:m.bank?.sentCost??m.bank?.sent??0,receivedCost:m.bank?.receivedCost??m.bank?.received??0}
 }
 const direct=['propose','accept','decline','withdraw']
 export const paired=kind=>kind==='buy'||kind==='raid'||direct.includes(kind)
@@ -159,22 +154,19 @@ export function deal(m,other,o,now=Date.now()){
      msg=other.team+'조에서 '+items[f.item]+' '+f.n+'개 구매'
      target.notice=m.team+'조에 '+items[f.item]+' 판매 · +'+price+'금화'
    }else{
-     if(!Number.isInteger(type)||type<0||type>=fares.length||!qty(5))return '몬스터 등급과 수량을 확인하세요.'
+     if(!Number.isInteger(type)||type<0||type>=fares.length||!qty(raidLimit))return '몬스터 등급과 수량을 확인하세요.'
      const amount=fares[type]*n
      const issue=!solo&&raidIssue(marketCard(m),marketCard(other),type,n)
      if(issue)return issue
      if(b.gold<amount)return '금화가 부족해요.'
-     if(!solo){
-       if(type>=2){
-         b.eliteSent=(b.eliteSent||0)+n
-         target.eliteReceived=(target.eliteReceived||0)+n
-         if(type===3||type===8)b.kingSent=target.kingReceived=true
-       }
-     }else if(b.sent+n>raidLimit||target.received+n>raidLimit)return '한 조가 하루에 보내거나 받을 수 있는 한도는 '+raidLimit+'마리예요.'
+     const cost=raidCosts[type]*n
+     if(solo&&(b.sentCost||0)+cost>raidLimit)return '하루 소환 한도는 '+raidLimit+'코예요.'
+     b.sentCost=(b.sentCost??b.sent)+cost
+     target.receivedCost=(target.receivedCost??target.received)+cost
      b.gold-=amount;b.sent+=n;target.received+=n
      for(let k=0;k<n;k++)target.queue.push({type,from:m.team||0})
      const desc=monsters[type]+' '+n+'마리'
-     msg=(solo?'연습 기지에 '+desc+' 소환':other.team+'조에 '+desc+' 파견')+' · −'+amount+'금화'
+     msg=(solo?'연습 기지에 '+desc+' 소환':other.team+'조에 '+desc+' 파견')+' · '+cost+'코 · −'+amount+'금화'
      if(!solo)target.notice=m.team+'조에서 '+desc+' 습격!'
    }
  }else return '처리할 수 없는 거래예요.'

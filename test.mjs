@@ -890,7 +890,7 @@ test('both teams must unlock a unit and all senders share the recipient limit',a
  const boss=make(6,1)
  assert.equal(send(make(6,2),boss,3),'')
  assert(send(make(6,3),boss,3))
- assert(send(make(10,4),make(10,5),3))
+ assert.equal(send(make(10,4),make(10,5),3),'')
  const {admin,trade,call,day}=await setupClass([1,1,1,1])
  await admin('start');day(2,10)
  const result=await Promise.all([1,2,3].map(i=>trade(i,i,'raid',{to:4,type:0,n:1})))
@@ -1093,4 +1093,20 @@ test('team results survive transfers, exits and wire transport, then clear on ne
  assert.deepEqual(unpackReply(r).state.report,board[1].report)
  assert.deepEqual((await call(3,'arena',2)).teams[0].report,board[0].report)
  assert.equal((await admin('next')).classroom[0].report,undefined)
+})
+test('raid budget allows twenty goblins, two dragons or a mixed force and refreshes at dawn',async()=>{
+ for(const wave of [[[1,20]],[[8,2]],[[8,1],[1,10]]]){
+   const {admin,call,trade,day}=await setupClass([1,1,1])
+   await admin('start');await day(11,500)
+   for(const [type,n] of wave)assert((await trade(1,1,'raid',{to:3,type,n})).message)
+   const r=await call(1,'arena',1)
+   assert.equal(r.teams[0].sentCost,20);assert.equal(r.teams[2].receivedCost,20)
+   assert.equal(r.teams[1].receivedCost,0)
+   assert((await trade(1,1,'raid',{to:2,type:0,n:1})).error)
+   assert((await trade(2,2,'raid',{to:3,type:0,n:1})).error)
+   const m=(await call(3,'sync',3)).state
+   assert.deepEqual(m.bank.queue.map(q=>q.type),wave.flatMap(([t,n])=>Array(n).fill(t)))
+   m.players[0].input={};m.bank.queue=[];m.phase='night';m.total=m.count=1
+   advance(m,.1);assert.equal(m.day,12);assert.equal(m.bank.receivedCost,0)
+ }
 })

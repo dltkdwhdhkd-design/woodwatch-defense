@@ -384,7 +384,7 @@ function step(m,dt){
  }
  if(inNight&&m.bank?.queue.length){
    m.raidWait=(m.raidWait||0)-dt
-   if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=m.practice?.65:2.3}
+   if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=m.practice?.65:Math.max(.48,2.3-.28*(m.day-3))}
  }
  const power=1+.22*(m.build[0].lv-1)
  for(let p of m.players){
@@ -434,7 +434,7 @@ function step(m,dt){
  m.pieces=m.pieces.filter(b=>b.hp>0)
  m.enemies=m.enemies.filter(e=>e.hp)
  if(m.count===m.total&&!m.enemies.length&&!m.bank?.queue.length){
-   if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,eliteSent:0,eliteReceived:0,kingSent:false,kingReceived:false})}
+   if(m.bank){earnGold(m,'dawn',8);Object.assign(m.bank,{harvestCount:0,huntCount:0,sent:0,received:0,sentCost:0,receivedCost:0})}
    m.phase='day';m.day++;m.left=DAY_LATER
    for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
    m.stock[0]+=3;m.stock[1]+=2
