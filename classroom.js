@@ -198,6 +198,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    try{
      const r=await post({code,token:key,op:admin?'board':'groups'})
      if(s!==session||rev!==revision)return
+     if(r.busy)throw Error('busy')
      if(r.error){
        if(r.gone){local('teacher.'+code,'');if(local('lastClass')===code)local('lastClass','');hide();toast('수업이 종료되었어요')}
        else error(r.error)
@@ -216,7 +217,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
      const r=await post({code,token:key,op:'manage',team,cmd,...params})
      if(s!==session)return
      if(r.closed){local('teacher.'+code,'');local('lastClass','');hide();toast('수업을 종료했어요');return}
-     if(r.error)error(r.error)
+     if(r.error||!r.classroom)error(r.error||'명단을 확인하고 다시 시도하세요.')
      else if(cmd==='shuffle')toast('조를 고르게 섞었어요')
      else if(cmd==='move')toast(params.swap?'두 학생을 교환했어요':params.to+'조로 이동했어요')
      if(r.classroom)groups=r.classroom

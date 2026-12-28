@@ -14,6 +14,8 @@ export function weaponStats(w,lv=1,rank=0){
  const spec={...base,damage:Math.round(base.damage*(1+.25*n)*(1+rank*[.15,.12,.08][w]))}
  if(w===2)spec.blast+=10*n+6*rank
  else spec.range+=(w===0?8:30)*n
+ // The arrow must finish its flight before the next swing replaces it.
+ if(w===1)spec.speed=Math.max(spec.speed,Math.ceil(spec.range/(spec.cool-spec.wind-.005)))
  return spec
 }
 function forge(m,p,a){
@@ -101,6 +103,10 @@ export function look(p,x,y){
  p.aimX=x/d;p.aimY=y/d
  if(Math.abs(p.aimX)>.01)p.face=Math.sign(p.aimX)
 }
+function startStrike(m,p,shot){
+ p.strike={...shot,t:m.clock,x:p.x,y:p.y}
+ p.cool=attacks[shot.w].cool
+}
 export function command(m,p,a){
  if(!a||!Number.isInteger(a.seq)||a.seq<=p.ack)return
  p.ack=a.seq
@@ -129,10 +135,13 @@ export function command(m,p,a){
      m.pings=m.pings.filter(sig=>sig.id!==p.id)
      m.pings.push({id:p.id,t:m.clock,x:Math.round(cap(a.x,-edgeX,edgeX)),y:Math.round(cap(a.y,-edgeY,edgeY))})
    }else if(a.cmd==='attack'){
-     if(p.cool>1e-6)return
+     // A single press can arrive a little early on a jittery connection.
+     // Keep its aim, never shorten the cooldown or synthesize new presses.
+     if(p.queuedStrike||p.cool>(m.practice?1e-6:.10))return
      look(p,a.aimX,a.aimY)
-     p.strike={seq:a.seq,t:m.clock,w:p.weapon,lv:gearLevel(m,p.weapon),rank:p.skills?.[p.weapon]||0,dx:p.aimX??p.face,dy:p.aimY??0,x:p.x,y:p.y}
-     p.cool=attacks[p.weapon].cool
+     const shot={seq:a.seq,w:p.weapon,lv:gearLevel(m,p.weapon),rank:p.skills?.[p.weapon]||0,dx:p.aimX??p.face,dy:p.aimY??0}
+     if(p.cool>1e-6)p.queuedStrike=shot
+     else startStrike(m,p,shot)
    }else if(a.cmd==='place')placeStructure(m,p,a)
    else if(Number.isInteger(a.site))use(m,p,a.site,a.cmd)
  }
@@ -263,7 +272,7 @@ function hitDefense(m,e,obj,point){
  }
  obj.hp=Math.max(0,obj.hp-dmg)
  emit(m,e.type===4?'smash':'hit',e,point,dmg)
- if(player){obj.hit=.18;if(!obj.hp)obj.revive=4}
+ if(player){obj.hit=.18;if(!obj.hp){obj.revive=4;delete obj.queuedStrike}}
  else if(!obj.hp){obj.lv=0;if(obj===core)m.phase='lost'}
 }
 function rangedTurn(m,e,dt){
@@ -341,7 +350,7 @@ function step(m,dt){
  const power=1+.22*(m.build[0].lv-1)
  for(let p of m.players){
    if(p.revive>0){
-     delete p.strike
+     delete p.strike;delete p.queuedStrike
      p.revive=Math.max(0,p.revive-dt)
      if(p.revive===0)Object.assign(p,spawn(p.id),{hp:100,life:(p.life||0)+1,input:{}})
      continue
@@ -351,6 +360,10 @@ function step(m,dt){
    if(!p.input.tracked)walk(p,x,y,dt,goal)
    if(m.phase!=='night')p.hp=Math.min(100,p.hp+dt*4)
    progressStrike(m,p,power)
+   if(p.queuedStrike&&p.cool<=1e-6){
+     startStrike(m,p,p.queuedStrike)
+     delete p.queuedStrike
+   }
  }
  if(!inNight)return
  for(let b of m.pieces){

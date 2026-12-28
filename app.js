@@ -268,6 +268,9 @@ function input(){
  return {x,y,track:{x:me.x,y:me.y,life:me.life||0},aimX:me.aimX??me.face,aimY:me.aimY??0}
 }
 function accept(r,sent,requestId){
+ // A previous tab's last packet may arrive after a refresh. Continue past
+ // its acknowledged sequence immediately instead of waiting hundreds of ticks.
+ if(Number.isSafeInteger(r.received))packet=Math.max(packet,r.received)
  if(r.version<lastVersion||r.version===lastVersion&&r.stamp<=lastStamp)return
  let prev=m,old=me
  trackMotion(r.state,prev,performance.now()/1000)
@@ -288,6 +291,7 @@ function accept(r,sent,requestId){
  for(const a of pending)if(a.cmd==='weapon')me.weapon=a.weapon
  if(me.msgId&&me.msgId!==old?.msgId)toast(me.message,1150)
  if(team&&prev&&m.bank?.notice&&m.bank.notice!==prev.bank?.notice)toast(m.bank.notice)
+ if(prev&&prev.round!==m.round){was=0;modal.close();modal.dataset.lock=''}
  if(prev?.phase!==m.phase){
    if(m.phase==='day')toast(m.day+'일차 · 낮이 밝았습니다')
    if(m.phase==='night'){sound(160,.45);toast('밤이 시작됐습니다! 기지를 지키세요')}
