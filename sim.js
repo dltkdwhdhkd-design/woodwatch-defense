@@ -1,15 +1,38 @@
-import {edgeX,edgeY,entry,enemySpeed} from './world.js'
-import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,siteAt,within,refund,SPEED} from './world.js'
-import {newBank} from './economy.js'
+import {edgeX,edgeY,entry,enemySpeed,gearLevel,forgeCost,skills,emptySkills,spent,skillCap,weapons} from './world.js'
+import {dist,cap,polar,anchor,sites,bagSize,enough,options,templates,walk,nightly,model,durability,towerRange,buildError,boxDistance,size,siteAt,within,refund,SPEED} from './world.js'
+import {newBank,waveType} from './economy.js'
 export const DAY_ONE=42,DAY_LATER=36
 export const attacks=[
  {wind:.09,cool:.38,range:52,damage:52,halfArc:Math.PI/3},
  {wind:.14,cool:.49,range:220,speed:750,damage:41},
  {wind:.22,cool:.78,range:158,speed:415,damage:56,blast:40}
 ]
-export const empty=()=>({bank:newBank(),survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,20,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
+// A swing keeps the weapon level and direction it was started with.
+export function weaponStats(w,lv=1,rank=0){
+ const base=attacks[w],n=lv-1
+ if(!n&&!rank)return base
+ const spec={...base,damage:Math.round(base.damage*(1+.25*n)*(1+rank*[.15,.12,.08][w]))}
+ if(w===2)spec.blast+=10*n+6*rank
+ else spec.range+=(w===0?8:30)*n
+ return spec
+}
+function forge(m,p,a){
+ const w=a.weapon
+ if(m.phase!=='day'||p.revive)return note(p,'무기 강화는 낮에만 가능해요')
+ if(!within(sites[0],p))return note(p,'중앙 성으로 돌아오세요')
+ if(![0,1,2].includes(w))return
+ const lv=gearLevel(m,w),cost=forgeCost(w,lv)
+ if(!cost||a.level!==lv)return note(p,'현재 무기 레벨을 확인하세요')
+ if(!enough(m.stock,cost))return note(p,'창고에 물자가 부족해요')
+ cost.forEach((n,i)=>m.stock[i]-=n)
+ m.gear??=[1,1,1]
+ m.gear[w]=lv+1
+ emit(m,'forge',p)
+ note(p,'공용 '+weapons[w]+' Lv.'+(lv+1)+' 강화 완료')
+}
+export const empty=()=>({bank:newBank(),gear:[1,1,1],survived:0,pings:[],phase:'lobby',day:1,left:DAY_ONE,clock:0,stock:[40,20,3],pieces:[],nextId:1000,players:[],build:templates(),enemies:[],effects:[],serial:0,count:0,kills:0,host:0})
 export const spawn=id=>[{x:-27,y:34},{x:27,y:34},{x:-34,y:-24},{x:34,y:-24}][id]
-export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
+export const hero=(id,name,token,now)=>({id,name,token,seen:now,...spawn(id),hp:100,bag:[0,0,0],skills:emptySkills(),weapon:id%3,aimX:1,aimY:0,hit:0,cool:0,revive:0,face:1,gathered:0,kills:0,builds:0,ack:0,input:{}})
 const emit=(m,type,a,b=a,value=0)=>{m.effects.push({id:++m.serial,type,x:a.x,y:a.y,u:b.x,v:b.y,t:m.clock,value});if(m.effects.length>45)m.effects.shift()}
 const note=(p,msg)=>{p.message=msg;p.msgId=(p.msgId||0)+1}
 function placeStructure(m,p,a){
@@ -39,6 +62,7 @@ function use(m,p,i,cmd){
    let room=18-bagSize(p)
    if(room<=0)return note(p,'배낭이 가득 찼어요. 기지에 보관하세요')
    let loot=(s.outer?[[12,0,0],[0,10,0],[0,0,5],[7,6,5]]:[[7,0,0],[0,6,0],[0,0,3],[6,5,3]])[s.item]
+   if(s.item<3)loot[s.item]+=p.skills?.[5]||0
    let n=0
    loot.forEach((v,k)=>{let part=Math.min(room,v);room-=part;p.bag[k]+=part;n+=part})
    b.ready=m.clock+(s.item===3?52:22)
@@ -55,7 +79,7 @@ function use(m,p,i,cmd){
  }
  if(!enough(m.stock,opt.cost))return note(p,'기지 창고의 물자가 부족해요')
  opt.cost.forEach((n,k)=>m.stock[k]-=n)
- if(cmd==='mend')b.hp=Math.min(b.max,b.hp+(i===0?190:145))
+ if(cmd==='mend')b.hp=Math.min(b.max,b.hp+(i===0?190:145)+35*(p.skills?.[4]||0))
  else{
    b.lv++
    if(i===0){b.max+=180;b.hp=Math.min(b.max,b.hp+250)}
@@ -86,6 +110,16 @@ export function command(m,p,a){
    Object.assign(m,empty(),{host,serial,players:players.map(q=>({...hero(q.id,q.name,q.token,q.seen),ack:q.ack}))})
  }else if(a.cmd==='start'&&host&&m.phase==='lobby'){m.phase='day';m.left=DAY_ONE}
  else if(a.cmd==='dusk'&&host&&m.phase==='day')night(m)
+ else if(a.cmd==='train'){
+   if(!['lobby','day'].includes(m.phase)||p.revive)return note(p,'낮이나 대기실에서만 바꿀 수 있어요')
+   const points=a.skills,limit=skillCap(m,p)
+   if(!Array.isArray(points)||points.length!==skills.length||
+      !points.every(n=>Number.isInteger(n)&&n>=0&&n<=3)||spent(points)>limit)
+     return note(p,'특성 포인트를 다시 확인하세요')
+   p.skills=[...points];p.earned=limit
+   note(p,'내 특성 적용 완료')
+ }
+ else if(a.cmd==='forge')forge(m,p,a)
  else if(a.cmd==='weapon'&&[0,1,2].includes(a.weapon))p.weapon=a.weapon
  else if(['day','night'].includes(m.phase)&&!p.revive){
    if(a.cmd==='ping'){
@@ -97,7 +131,7 @@ export function command(m,p,a){
    }else if(a.cmd==='attack'){
      if(p.cool>1e-6)return
      look(p,a.aimX,a.aimY)
-     p.strike={seq:a.seq,t:m.clock,w:p.weapon,dx:p.aimX??p.face,dy:p.aimY??0,x:p.x,y:p.y}
+     p.strike={seq:a.seq,t:m.clock,w:p.weapon,lv:gearLevel(m,p.weapon),rank:p.skills?.[p.weapon]||0,dx:p.aimX??p.face,dy:p.aimY??0,x:p.x,y:p.y}
      p.cool=attacks[p.weapon].cool
    }else if(a.cmd==='place')placeStructure(m,p,a)
    else if(Number.isInteger(a.site))use(m,p,a.site,a.cmd)
@@ -128,15 +162,25 @@ export function control(p,input={},now=0){
 function enemy(m,raider){
  let i=raider?m.total+m.bank.queue.length:m.count++,sides=nightly[Math.min(4,m.day-1)]
  let side=sides[(i+Math.floor(i/7))%sides.length],lane=(i+Math.floor(i/3))%3
- let type=raider?.type??(m.day%5===0&&i===4?3:m.day>=2&&i%4===3?2:i%3===0?0:1)
- let hp=Math.round(([28,41,92,650][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
+ let type=raider?.type??waveType(m.day,i)
+ let hp=Math.round(([28,41,92,650,105,43,31][type]+(m.day-1)*13)*(1+.21*(m.party-1)))
  let pt=polar(side,(lane-1)*242+(i*41%105)-52,entry(side))
  m.enemies.push({...pt,raid:raider?.from,id:++m.serial,type,side,lane,hp,max:hp,cd:0,frost:0})
 }
 function hurt(m,e,n){
  if(e.hp<=0)return false
  e.hp=Math.max(0,e.hp-Math.round(n));e.flash=.12
- if(!e.hp){m.kills++;if(m.team||m.practice)m.bank.gold+=[1,2,4,10][e.type];emit(m,'die',e);return true}
+ if(!e.hp){
+   m.kills++
+   if(m.team||m.practice)m.bank.gold+=[1,2,4,10,5,4,3][e.type]
+   // Every source of damage contributes, including thorns, fire and towers.
+   if(m.kills%5===0){
+     m.stock[0]+=2;m.stock[1]++
+     if(m.kills%10===0)m.stock[2]++
+     emit(m,'supply',anchor)
+   }
+   emit(m,'die',e);return true
+ }
  return false
 }
 // Towers alone select targets. Player weapons always use a locked unit vector.
@@ -144,7 +188,10 @@ function towerTarget(m,p,r){
  let target=null,best=r
  for(const e of m.enemies){
    const d=dist(e,p)
-   if(e.hp&&d<=best){best=d;target=e}
+   if(!e.hp||d>r)continue
+   if(!p.variant&&target&&(target.type===6)!==(e.type===6)){
+     if(e.type===6){best=d;target=e}
+   }else if(d<=best){best=d;target=e}
  }
  return target
 }
@@ -169,7 +216,7 @@ function volley(m,b,e,power){
 function progressStrike(m,p,power){
  const s=p.strike
  if(!s)return
- const weapon=attacks[s.w],age=m.clock-s.t
+ const weapon=weaponStats(s.w,s.lv,s.rank),age=m.clock-s.t
  if(age>1.25){delete p.strike;return}
  if(s.done||age<weapon.wind)return
  if(!s.released){
@@ -179,7 +226,7 @@ function progressStrike(m,p,power){
  if(s.w===0){
    for(const e of m.enemies){
      const d=dist(s,e),dot=(e.x-s.x)*s.dx+(e.y-s.y)*s.dy
-     if(e.hp&&d<=weapon.range&&dot>=d*Math.cos(weapon.halfArc))hit(e)
+     if(e.hp&&e.type!==6&&d<=weapon.range&&dot>=d*Math.cos(weapon.halfArc))hit(e)
    }
    s.done=true;return
  }
@@ -190,7 +237,7 @@ function progressStrike(m,p,power){
  for(const e of m.enemies){
    if(!e.hp)continue
    const x=e.x-s.x,y=e.y-s.y,along=x*s.dx+y*s.dy,across=x*s.dy-y*s.dx
-   const radius=[11,12,15,21][e.type]+(s.w===2?3:0)
+   const radius=[11,12,15,21,16,12,13][e.type]+(s.w===2?3:0)
    if(along<0||along===0&&across!==0||Math.abs(across)>radius)continue
    const half=Math.sqrt(Math.max(0,radius*radius-across*across))
    if(along+half<start||along-half>stop)continue
@@ -202,6 +249,76 @@ function progressStrike(m,p,power){
  const point={x:s.x+s.dx*stop,y:s.y+s.dy*stop}
  if(s.w===1){if(first)hit(first)}
  else for(const e of m.enemies)if(e.hp&&dist(e,point)<=weapon.blast)hit(e)
+}
+function hitDefense(m,e,obj,point){
+ const core=m.build[0],player=obj.weapon!=null
+ let dmg=[8,12,21,46,16,13,10][e.type]+m.day*2
+ if(player)dmg=Math.round(dmg*.64*(1-.1*(obj.skills?.[3]||0)))
+ if(obj.kind==='wall'){
+   if(e.type===4)dmg*=3
+   if(obj.variant===1)dmg=Math.max(1,dmg-(3+2*obj.lv))
+   if(obj.variant===2&&e.type!==5){
+     emit(m,'thorn',obj,e);hurt(m,e,6+8*obj.lv)
+   }
+ }
+ obj.hp=Math.max(0,obj.hp-dmg)
+ emit(m,e.type===4?'smash':'hit',e,point,dmg)
+ if(player){obj.hit=.18;if(!obj.hp)obj.revive=4}
+ else if(!obj.hp){obj.lv=0;if(obj===core)m.phase='lost'}
+}
+function rangedTurn(m,e,dt){
+ // Lock a point before firing. Moving out of the marked circle dodges it.
+ if(e.aim){
+   const a=e.aim
+   a.left-=dt
+   if(a.left>0)return true
+   const hit=m.players.find(q=>q.hp>0&&dist(q,a)<=15)||
+     m.pieces.find(b=>b.hp&&boxDistance(b,a)<5)||(dist(anchor,a)<26?m.build[0]:null)
+   emit(m,'bolt',e,a)
+   if(hit)hitDefense(m,e,hit,a)
+   delete e.aim;e.cd=1.25
+   return true
+ }
+ let point=null,best=116
+ const consider=(target,d)=>{if(d<=best){best=d;point=target}}
+ consider(anchor,dist(e,anchor))
+ for(const q of m.players)if(q.hp>0)consider(q,dist(q,e))
+ for(const b of m.pieces){
+   if(!b.hp||Math.abs(e.x-b.x)>best+30||Math.abs(e.y-b.y)>best+30)continue
+   const d=boxDistance(b,e)
+   if(d>best)continue
+   const [w,h]=size(b)
+   consider({x:cap(e.x,b.x-w,b.x+w),y:cap(e.y,b.y-h,b.y+h)},d)
+ }
+ if(point&&!e.cd)e.aim={x:point.x,y:point.y,left:.72}
+ return !!point
+}
+function enemyTurn(m,e,dt,pace){
+ if(e.type===5&&rangedTurn(m,e,dt))return
+ const flyer=e.type===6,breaker=e.type===4
+ let target=anchor,obj=m.build[0],blocked=dist(e,anchor)<=26
+ if(!flyer){
+   let nearest=86
+   for(const b of m.pieces){
+     const reach=breaker&&b.kind==='wall'?116:45
+     if(!b.hp||Math.abs(b.x-e.x)>reach||Math.abs(b.y-e.y)>reach)continue
+     const d=boxDistance(b,e)
+     if(d<=(e.type===3?15:10)){target=obj=b;blocked=true;break}
+     if(breaker&&b.kind==='wall'&&d<nearest&&!blocked){nearest=d;target=obj=b}
+   }
+   // A defender can hold ground enemies back, except a breaker already at a wall.
+   if(!(breaker&&blocked&&obj.kind==='wall')){
+     const guard=m.players.find(p=>p.hp>0&&dist(e,p)<17)
+     if(guard){obj=target=guard;blocked=true}
+   }
+ }
+ if(!blocked){
+   const f=Math.min(1,dt*pace/Math.max(.001,dist(e,target)))
+   e.x+=(target.x-e.x)*f;e.y+=(target.y-e.y)*f
+ }else if(!e.cd){
+   e.cd=e.type===3?1.5:breaker?1.4:1.1
+   hitDefense(m,e,obj,target)
+ }
 }
 function step(m,dt){
  m.clock+=dt
@@ -221,7 +338,7 @@ function step(m,dt){
    m.raidWait=(m.raidWait||0)-dt
    if(m.raidWait<=0){enemy(m,m.bank.queue.shift());m.raidWait=.65}
  }
- const core=m.build[0],power=1+.22*(core.lv-1)
+ const power=1+.22*(m.build[0].lv-1)
  for(let p of m.players){
    if(p.revive>0){
      delete p.strike
@@ -259,32 +376,8 @@ function step(m,dt){
    const pace=enemySpeed(e,m.day)
    if(e.frost)e.frost=Math.max(0,e.frost-dt)
    e.cd=Math.max(0,e.cd-dt);e.flash=Math.max(0,(e.flash||0)-dt)
-   // Test actual footprints on the route to the keep, including rotated walls.
-   // Each sub-step is shorter than the thinnest obstacle.
-   let target=anchor,obj=core,blocked=dist(e,anchor)<=26
-   const hero=m.players.find(p=>p.hp>0&&dist(e,p)<17)
-   if(hero){target=hero;obj=hero;blocked=true}
-   else for(const piece of m.pieces){
-     if(piece.hp<=0||Math.abs(piece.x-e.x)>45||Math.abs(piece.y-e.y)>45)continue
-     if(boxDistance(piece,e)<= (e.type===3?15:10)){
-       obj=target=piece;blocked=true;break
-     }
-   }
-   if(!blocked){
-     let f=Math.min(1,dt*pace/dist(e,anchor))
-     e.x+=(anchor.x-e.x)*f;e.y+=(anchor.y-e.y)*f
-   }else if(!e.cd){
-     e.cd=e.type===3?1.5:1.1
-     let dmg=Math.round(([8,12,21,46][e.type]+m.day*2)*(hero ? .64:1))
-     if(obj.kind==='wall'&&obj.variant===1)dmg=Math.max(1,dmg-(3+2*obj.lv))
-     if(obj.kind==='wall'&&obj.variant===2){
-       emit(m,'thorn',obj,e);hurt(m,e,6+8*obj.lv)
-     }
-     obj.hp=Math.max(0,obj.hp-dmg)
-     emit(m,'hit',e,target,dmg)
-     if(hero){hero.hit=.18;if(!hero.hp)hero.revive=4}
-     else if(!obj.hp){obj.lv=0;if(obj===core){m.phase='lost';return}}
-   }
+   enemyTurn(m,e,dt,pace)
+   if(m.phase==='lost')return
  }
  m.pieces=m.pieces.filter(b=>b.hp>0)
  m.enemies=m.enemies.filter(e=>e.hp)
@@ -292,7 +385,7 @@ function step(m,dt){
    if(m.day===5&&!m.team&&!m.practice){m.phase='won';return}
    if(m.bank){m.bank.sent=0;m.bank.received=0;m.bank.gold+=8}
    m.phase='day';m.day++;m.left=DAY_LATER
-   for(let p of m.players){if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
+   for(let p of m.players){p.earned=skillCap(m,p);if(p.revive)Object.assign(p,spawn(p.id),{life:(p.life||0)+1,input:{}});p.hp=100;p.revive=0}
    m.stock[0]+=3;m.stock[1]+=2
  }
 }

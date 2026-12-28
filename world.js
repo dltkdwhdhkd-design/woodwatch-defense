@@ -3,6 +3,20 @@ export const cap=(n,min,max)=>Math.min(max,Math.max(min,n))
 export const sides=['북','동','남','서']
 export const items=['목재','돌','수정']
 export const weapons=['장검','활','불꽃 지팡이']
+export const skills=[
+ {name:'검술',icon:'sword',text:'장검 피해 +15%'},
+ {name:'궁술',icon:'bow',text:'활 피해 +12%'},
+ {name:'마법',icon:'wand',text:'폭발 반경 +6, 피해 +8%'},
+ {name:'생존',icon:'heart',text:'받는 피해 −10%'},
+ {name:'정비',icon:'wall1',text:'수리량 +35'},
+ {name:'채집',icon:'wood',text:'일반 채집량 +1'}
+]
+export const emptySkills=()=>skills.map(()=>0)
+export const spent=spec=>spec?.reduce((a,b)=>a+b,0)??0
+// Keep already earned points when the teacher moves a player to an earlier wave.
+export const skillCap=(m,p)=>Math.min(12,Math.max(2*m.day+1,p.earned||3))
+export const gearLevel=(m,w)=>m.gear?.[w]??1
+export const forgeCost=(w,lv)=>[[[7,5,1],[13,9,2]],[[9,3,1],[16,6,2]],[[6,4,2],[11,7,3]]][w]?.[lv-1]
 export const colors=['#62cfff','#ff7475','#75eb84','#e1a0ff']
 export const costs=['나무','돌','수정']
 export const nightly=[[0,1],[2,3],[0,2,1],[3,1,2],[0,1,2,3]]
@@ -23,7 +37,7 @@ groups.forEach((group,i)=>group.forEach(([x,y])=>sites.push({kind:'node',x,y,ite
 export const edgeX=750,edgeY=552
 export const terrainWidth=1920,terrainHeight=1536
 export const entry=side=>side%2?edgeX+12:edgeY+16
-export const enemySpeed=(e,day)=>([34,44,25,22][e.type]+day*1.8)*(dist(e)>270?2.65:1.14)*slowFactor(e)
+export const enemySpeed=(e,day)=>([34,44,25,22,26,32,57][e.type]+day*1.8)*(dist(e)>270?2.65:1.14)*slowFactor(e)
 for(const x of [-1,1])for(const y of [-1,1]){
  const sector=(x+1)+(y+1)/2
  const nodes=[[68,362],[196,329],[338,365],[465,315],[617,393],[690,265],[531,182],

@@ -1,6 +1,6 @@
 import {screenPoint} from './motion.js'
-import {attacks} from './sim.js'
-import {sites,colors,dist,cap,size,siteAt,towerRange,terrainWidth as W,terrainHeight as H} from './world.js'
+import {attacks,weaponStats} from './sim.js'
+import {sites,colors,dist,cap,size,siteAt,towerRange,gearLevel,terrainWidth as W,terrainHeight as H} from './world.js'
 const ink='#171830'
 const paper=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
 const mainScreen=document.querySelector('#field')
@@ -253,8 +253,8 @@ function knight(x,y,t,id=0,w=0,moving=false,face=1,armed=false){
 }
 // Each weapon has its own wind-up, release and recovery. Never steer the
 // animation at an enemy. The direction is the one saved on the button press.
-function weaponPose(w,age,angle){
- const spec=attacks[w],wind=spec.wind
+function weaponPose(w,age,angle,lv=1){
+ const spec=weaponStats(w,lv),wind=spec.wind
  const load=cap(age/wind,0,1),release=cap((age-wind)/.11,0,1)
  const fade=1-cap((age-wind-.10)/(spec.cool-wind-.10),0,1)
  const power=load*fade
@@ -268,20 +268,20 @@ function weaponPose(w,age,angle){
      const tail=Math.max(-1.2,front-1.45*cap((wind+.23-age)/.09,0,1))
      for(let j=0;j<36;j++){
        const a=tail+(front-tail)*j/36
-       const r=45+3*Math.sin(j/36*Math.PI)
+       const r=spec.range-7+3*Math.sin(j/36*Math.PI)
        const c=j<12?'#ff993775':j<25?'#ffc95ac9':'#fffaae'
        line(Math.cos(a)*r,Math.sin(a)*r,Math.cos(a)*(r-j/5),Math.sin(a)*(r-j/5),c,2)
-       box(51*Math.cos(a),51*Math.sin(a),2,2,'#fffdf8')
+       box((spec.range-1)*Math.cos(a),(spec.range-1)*Math.sin(a),2,2,'#fffdf8')
      }
-     star(Math.cos(front)*47,Math.sin(front)*47,'#fff877',3)
+     star(Math.cos(front)*(spec.range-5),Math.sin(front)*(spec.range-5),'#fff877',3)
    }
    g.rotate(turn)
    const h=9+5*power
    line(3,1,h,0,ink,5);line(3,1,h,0,'#7086a3',3)
    frame(h-2,-3,7,7,'#95afcc')
-   const len=18+5*power
+   const len=18+5*power+(lv-1)*5
    poly([h+3,-3,h+len,-3,h+len+6,0,h+len,3,h+3,3],ink)
-   poly([h+3,-2,h+len,-2,h+len+4,0,h+len,2,h+3,2],'#9dceeb')
+   poly([h+3,-2,h+len,-2,h+len+4,0,h+len,2,h+3,2],['#9dceeb','#51efff','#ffc854'][lv-1])
    box(h+4,-2,len-4,2,'#fffef2')
    frame(h+2,-6,4,13,'#ffb43e');box(h+3,-5,2,4,'#fff07c')
  }else if(w===1){
@@ -293,6 +293,7 @@ function weaponPose(w,age,angle){
      line(tip+1,sign*11,limb+1,sign*5,'#ffce4c');line(limb+1,sign*5,limb+2,0,'#eca939')
    }
    frame(limb-2,-2,5,6,'#bdc9da')
+   if(lv>1)for(const d of [-1,1])star(limb,d*7,lv===3?'#ffd367':'#62e9ff',3)
    if(age<wind||fade<.3){
      line(nock,0,nock+16,0,ink,2);line(nock,-1,nock+16,-1,'#ffe8a2')
      poly([nock+16,-3,nock+21,0,nock+16,3],'#fffcee')
@@ -303,7 +304,7 @@ function weaponPose(w,age,angle){
    g.rotate(-.7-.38*power+1.08*thrust)
    g.translate(8+thrust*6,0)
    line(-7,0,16,0,ink,4);line(-7,0,16,0,'#ffb443',2)
-   frame(-2,-3,6,7,'#b4c7e1');jewel(15,0,3)
+   frame(-2,-3,6,7,'#b4c7e1');jewel(15,0,lv+2);if(lv>1)star(15,-2,lv===3?'#ffe77a':'#73faff',3)
    if(flare>0){
      glow(15,0,9+17*flare,'#ff7127de')
      for(let j=0;j<5;j++){
@@ -316,7 +317,7 @@ function weaponPose(w,age,angle){
  g.restore()
 }
 function missile(s,age){
- const spec=attacks[s.w]
+ const spec=weaponStats(s.w,s.lv,s.rank)
  if(!s.w||age<spec.wind)return
  const limit=s.done?s.distance:spec.range
  const d=(age-spec.wind)*spec.speed,elapsed=(d-limit)/spec.speed
@@ -347,7 +348,7 @@ function missile(s,age){
  })
 }
 const visibleAttacks=new Map()
-function drawPlayer(p,t,clock,isLocal,options){
+function drawPlayer(p,t,clock,isLocal,options,m){
  const x=p.sx,y=p.sy
  let s=p.strike,age=Infinity
  const local=isLocal&&options.localStrike
@@ -371,7 +372,7 @@ function drawPlayer(p,t,clock,isLocal,options){
  const elapsed=striking?age:-1
  const recoil=striking?Math.sin(Math.PI*cap((age-attacks[w].wind+.04)/.19,0,1))*[4,-2,-3][w]:0
  const u=x+dx*recoil,v=y+dy*recoil
- const gear=()=>place(u,v-14,()=>weaponPose(w,elapsed,angle))
+ const gear=()=>place(u,v-14,()=>weaponPose(w,elapsed,angle,striking?s.lv:gearLevel(m,w)))
  if(dy<-.45)gear()
  knight(u,v,t+p.id,p.id,w,p.moving,dx<-.01?-1:dx>.01?1:p.face,true)
  if(dy>=-.45)gear()
@@ -386,17 +387,76 @@ function drawPlayer(p,t,clock,isLocal,options){
      const r=36
      poly([r,-5,r+8,0,r,5,r+2,0],ink)
      poly([r+2,-3,r+7,0,r+2,3,r+4,0],striking?'#ffcb58':'#85ffed')
+     const reach=weaponStats(p.weapon,gearLevel(m,p.weapon)).range
      if(p.weapon===0){
-       for(let j=-4;j<=4;j++)box(51*Math.cos(j*Math.PI/12),51*Math.sin(j*Math.PI/12),1.5,1.5,'#dcfffcad')
-     }else for(let i=48;i<=attacks[p.weapon].range;i+=13)box(i,-.5,2,1.5,'#e0fff9b5')
+       for(let j=-4;j<=4;j++)box((reach-1)*Math.cos(j*Math.PI/12),(reach-1)*Math.sin(j*Math.PI/12),1.5,1.5,'#dcfffcad')
+     }else for(let i=48;i<=reach;i+=13)box(i,-.5,2,1.5,'#e0fff9b5')
    })
  }
 }
 
+function specialMonster(type,t,bob,walk,wind){
+ if(type===6){
+   // The wing tips move above and below the hinge while the body hovers.
+   const beat=Math.sin(t*Math.PI*4),tip=round(beat*10)
+   g.translate(0,-20-round(beat*2))
+   for(const dir of [-1,1]){
+     g.save();g.scale(dir,1)
+     poly([5,-1,13,-12+tip,27,-15+tip,22,-5+tip,24,3+tip,15,1+tip/2,12,6,5,2],ink)
+     poly([6,-1,14,-10+tip,24,-13+tip,20,-5+tip,21,0+tip,15,-2+tip/2,12,3,6,1],'#9a47c3')
+     line(7,-2,15,-10+tip,'#e982f9',2);line(14,-9+tip,20,-1+tip,'#57348e',2)
+     poly([3,-4,9,-15,10,-2],ink);poly([6,-6,8,-11,9,-5],'#ff70aa')
+     g.restore()
+   }
+   oval(0,0,10,9,ink);oval(0,-1,8,6,'#594092')
+   box(-7,-2,5,3,'#ff594b');box(3,-2,5,3,'#ff594b')
+   box(-4,-1,2,2,'#fff792');box(3,-1,2,2,'#fff792')
+   for(const x of [-4,3])box(x,4,2,4,'#fff8cc')
+   return
+ }
+ for(const d of [-1,1])frame(d*(5+walk)-3,-9,7,9,'#493345')
+ g.translate(0,bob)
+ if(type===4){
+   frame(-14,-24,27,19,'#894138',ink,2)
+   frame(-13,-11,25,5,'#d87726');frame(-4,-13,8,7,'#ffd453')
+   for(const d of [-1,1]){
+     frame(d*12-6,-25,12,11,'#94513d')
+     box(d*12-5,-24,10,3,'#ffb132')
+     poly([d*12-3,-26,d*15,-32,d*12+3,-26],'#ffe4ae')
+   }
+   oval(-1,-32,13,13,ink);oval(-1,-32,11,11,'#b0582f')
+   frame(-15,-34,29,6,'#ffa32d');frame(-12,-29,22,6,'#352436')
+   box(-9,-28,6,2,'#ff5a25');box(1,-28,6,2,'#ff5a25')
+   frame(-4,-46,6,24,'#ffb22d');box(-3,-44,2,20,'#fff5a6')
+   place(12,-15,()=>{
+     g.rotate(wind?1.05:.2)
+     frame(-2,-24,5,32,'#a96736')
+     frame(-12,-30,25,14,'#626070',ink,2)
+     box(-10,-28,21,3,'#d4d8c9');frame(-5,-31,9,16,'#ca7231')
+     box(-2,-23,4,3,'#ffdb56')
+   })
+ }else{
+   poly([-8,-25,8,-25,14,-4,-1,-7,-12,-3],ink)
+   frame(-7,-21,14,13,'#215668');box(-4,-19,8,2,'#74e7d1')
+   oval(-2,-29,13,13,ink);oval(-2,-29,11,11,'#298a94')
+   oval(-2,-27,9,8,'#ece4bb');frame(-8,-25,13,8,'#fff6d3')
+   for(const x of [-9,0]){box(x,-29,6,6,ink);box(x+2,-27,3,3,'#ff502a')}
+   for(const x of [-6,-2,2])box(x,-21,2,3,'#67525b')
+   const hand=wind?8:13
+   for(const d of [-1,1]){
+     line(12,-16+d*15,20,-16+d*6,ink,4)
+     line(12,-16+d*15,20,-16+d*6,'#f7b555',2)
+     line(12,-16+d*15,hand,-16,'#ecf6dd')
+   }
+   frame(19,-22,4,14,'#aa6631');line(hand,-16,26,-16,'#fff8c2',2)
+   poly([23,-20,31,-16,23,-12],'#ff6333')
+ }
+}
 function monster(type,x,y,t=0,isRunning=false,wind=0){
   const bob=round(Math.sin(t*(isRunning?10:3))*1.1)
   const walk=isRunning?Math.sin(t*13)*3:0, slime=type===0
   place(x,y,()=>{
+    if(type>=4)return specialMonster(type,t,bob,walk,wind)
     if(slime){
       place(0,bob-(isRunning?Math.abs(walk*1.5):0),()=>{
         sprite(-13,-21,[
@@ -787,8 +847,17 @@ const iconFns={
 }
 const icons={}
 for(let [key,[sz,fn]] of Object.entries(iconFns))icons[key]=paint(sz,sz,fn).toDataURL()
-for(let i=0;i<4;i++)icons['unit'+i]=paint(60,60,()=>place(34,i===0?49:57,()=>monster(i,0,0),[1.7,1.5,1.02,.70][i])).toDataURL()
+for(let i=0;i<7;i++)icons['unit'+i]=paint(60,60,()=>place(i===5?24:i===4?27:i===6?30:34,i===0?49:57,()=>monster(i,0,0),[1.7,1.5,1.02,.70,1.04,1.12,1.02][i])).toDataURL()
 const symbol=(id,size=20)=>'<img draggable="false" width="'+size+'" height="'+size+'" src="'+icons[id]+'" alt="">'
+icons.forge=paint(36,36,()=>{
+ frame(6,29,24,6,'#925331');frame(11,23,14,8,'#546382')
+ poly([0,15,35,15,33,22,24,26,8,26,1,20],ink)
+ poly([2,17,33,17,31,21,22,24,10,24,4,20],'#7a94b4')
+ box(3,17,30,2,'#d3f5ff');box(13,24,7,6,'#99afc2')
+ line(30,2,16,15,ink,5);line(30,3,16,16,'#b86731',3)
+ place(23,9,()=>{g.rotate(.74);frame(-8,-5,16,9,'#a7bed8');box(-7,-4,14,2,'white')})
+ star(9,9,'#ffde52',5)
+}).toDataURL()
 icons.coin=paint(24,24,()=>{
  oval(12,12,10,10,'#402339');oval(12,12,9,9,'#d27318')
  oval(12,10,8,8,'#fff77a');oval(12,11,7,7,'#ffc329')
@@ -970,11 +1039,19 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  for(let e of m.enemies){
    let x=e.sx,y=e.sy
    if(Math.abs(x-camX)>width/2+50||Math.abs(y-camY)>height/2+90)continue
-   oval(x,y,13+e.type*2,3,'#1b172977')
-   let pose=Math.floor((t+e.id)*12)%12,wind=e.cd>.98?1:0
+   if(e.aim){
+     const a=e.aim,shot=cap(1-a.left/.22,0,1)
+     g.save();g.strokeStyle='#ff9c64';g.lineWidth=1.5;g.setLineDash([4,4])
+     g.beginPath();g.moveTo(x,y-16);g.lineTo(a.x,a.y);g.stroke()
+     g.setLineDash([]);g.strokeStyle='#ff533b';g.beginPath();g.arc(a.x,a.y,15,0,Math.PI*2);g.stroke()
+     g.restore()
+     if(shot)star(x+(a.x-x)*shot,y-16+(a.y-y+16)*shot,'#ffdf65',5)
+   }
+   oval(x,y,[13,15,17,19,17,12,9][e.type],3,'#1b172977')
+   let pose=Math.floor((t+e.id)*12)%12,wind=e.aim||e.cd>.98?1:0
    cached('enemy'+e.type+'-'+pose+'-'+wind,106,100,x-53,y-86,()=>monster(e.type,53,86,pose/12,true,wind))
-   textBar(x,y-[27,40,57,81][e.type],22+e.type*5,e.hp,e.max,'#ff6753')
-   if(e.raid!=null)star(x-17,y-[25,38,55,79][e.type],'#ffcf3f',4)
+   textBar(x,y-[27,40,57,81,54,48,52][e.type],22+Math.min(3,e.type)*5,e.hp,e.max,'#ff6753')
+   if(e.raid!=null)star(x-17,y-[25,38,55,79,52,46,50][e.type],'#ffcf3f',4)
    if(e.frost>0){
      oval(x,y+1,12+e.type*2,3,'#79f3ff9a')
      star(x-9,y-5,'#cdfeff',4);star(x+6,y,'#82fcff',3)
@@ -987,7 +1064,7 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    let x=p.sx,y=p.sy
    if(!home&&me?.id===p.id)oval(x,y,14,4,'#5ffffcb5')
    if(home)knight(x,y,t+p.id,p.id,p.weapon,p.moving,p.face)
-   else drawPlayer(p,t,m.clock,p===me,options)
+   else drawPlayer(p,t,m.clock,p===me,options,m)
    if(!home){
      textBar(x,y-37,24,p.hp,100,colors[p.id])
      if(p.hit)star(x,y-12,'#ff5435',6)
@@ -997,7 +1074,16 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    let elapsed=m.clock-f.t
    if(elapsed<0)continue
    const {type,x,y,u,v}=f
-   if(type==='thorn'){
+   if(type==='supply'){
+     for(let i=0;i<5;i++)star(u+12*(i-2),v-50-elapsed*50,'#99ff93',4)
+   }else if(type==='smash'||type==='forge'){
+     const radius=6+elapsed*36
+     for(let j=0;j<9;j++)star(u+Math.cos(j*.698)*radius,v-9+Math.sin(j*.698)*radius,type==='forge'?'#7bf6ff':'#ff8935',3)
+   }else if(type==='bolt'){
+     const d=cap(elapsed*8,0,1)
+     line(x+(u-x)*d,y-16+(v-y+16)*d,u,v,'#ffc462',2)
+     star(u,v,'#ff6746',4)
+   }else if(type==='thorn'){
      for(const d of [-1,1])line(u+2*d,v-8,u+12*d,v-16-elapsed*8,'#defa73',2)
    }else if(['tower','ice','fire'].includes(type)){
      const color=type==='ice'?'#6bfaff':type==='fire'?'#ff8b39':'#ffdf78'

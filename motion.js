@@ -31,8 +31,8 @@ export function trackMotion(m,prev,now){
    if(p.moving&&p.online&&!p.revive&&other?.name===p.name&&!other.revive)speed(p,other,SPEED)
  }
  for(const e of m.enemies){
-   if(e.cd>0||dist(e,anchor)<=27||m.players.some(p=>p.hp&&dist(p,e)<=18))continue
-   if(m.pieces.some(s=>Math.abs(s.x-e.x)<49&&Math.abs(s.y-e.y)<49&&boxDistance(s,e)<=(e.type===3?16:11)))continue
+   if(e.aim||e.cd>0||dist(e,anchor)<=27||e.type!==6&&m.players.some(p=>p.hp&&dist(p,e)<=18))continue
+   if(e.type!==6&&m.pieces.some(s=>Math.abs(s.x-e.x)<49&&Math.abs(s.y-e.y)<49&&boxDistance(s,e)<=(e.type===3?16:11)))continue
    speed(e,enemies.get(e.id),enemySpeed(e,m.day))
  }
 }

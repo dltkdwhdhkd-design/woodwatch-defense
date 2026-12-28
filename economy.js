@@ -1,6 +1,25 @@
 import {items} from './world.js'
-export const monsters=['슬라임','고블린','오크','오크 왕']
-export const fares=[5,10,18,55]
+export const monsters=['슬라임','고블린','오크','오크 왕','파괴병','해골 궁수','밤박쥐']
+export const fares=[5,10,18,55,24,20,16]
+export const counters=[
+ '느린 근접 무리 · 지팡이로 한꺼번에 공격',
+ '빠른 접근 · 방벽으로 길목 차단',
+ '두꺼운 갑옷 · 서리로 늦추고 집중 공격',
+ '5일마다 등장 · 돌벽과 강화 무기로 집중 공격',
+ '방벽에 3배 피해 · 돌벽과 수리로 버티며 먼저 처치',
+ '멀리서 사격 · 붉은 조준선에서 벗어나 활로 반격',
+ '방벽과 장검 무시 · 일반 화살탑이 우선 조준'
+]
+// Every team gets the same natural wave. Paid raids are additional.
+export const specialty=day=>[6,4,5][(day-1)%3]
+export function waveType(day,i){
+ if(day%5===0&&i===4)return 3
+ if(i%6===2)return specialty(day)
+ if(day>=3&&i%12===5)return specialty(day+1)
+ if(day>=3&&i%12===10)return specialty(day+2)
+ return day>=2&&i%4===3?2:i%3===0?0:1
+}
+export const forecast=day=>[specialty(day),...(day>=3?[specialty(day+1),specialty(day+2)]:[]),...(day%5===0?[3]:[])]
 export const values=[2,3,6]
 export const raidLimit=12
 export const newBank=()=>({gold:30,offer:null,queue:[],sent:0,received:0,notice:'',orders:[]})

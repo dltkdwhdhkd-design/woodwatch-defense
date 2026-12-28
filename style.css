@@ -576,3 +576,70 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 @media(max-width:740px),(max-height:530px){
  .building #radar,.watchBuilds{display:none}
 }
+
+#workshop{background:linear-gradient(#815029,#553a2c);border-color:#cd9152;color:#ffdf93}
+.arm i:not(:empty){position:absolute;top:2px;right:3px;background:#0f253b;color:#8fffee;border-radius:4px;font:bold 11px Pixel;padding:2px}
+#modal:has(#smithy){width:min(94vw,546px);padding:20px}
+#smithy nav,.benchStock,.benchMsg,.benchFoot,.forgeLine,.scoutLine,.ore{display:flex;align-items:center;gap:8px}
+#smithy nav{gap:5px;border-bottom:2px solid #445471;padding:0 0 12px}
+#smithy nav button{border:2px solid #526585;background:#263b5c;border-radius:7px;color:#dce6ff}
+#smithy nav button{flex:1;padding:9px 4px;font-size:15px}
+#smithy nav [aria-pressed=true]{background:#68472a;border-color:#ffdc68;color:#ffdf7b;filter:none}
+.benchStock{background:#111f35;border-radius:7px;margin-top:12px;padding:8px 10px;flex-wrap:wrap;font-weight:bold}
+.benchStock b{margin-right:auto}
+.benchMsg,.benchFoot{font-size:14px;color:#c4d8ec;line-height:1.5;justify-content:space-between}
+.benchMsg{margin:10px 0}
+.benchFoot{margin-top:14px}
+.benchFoot button{padding:6px 14px;font-size:15px}
+.forgeLine,.scoutLine{border:1px solid #485b7b;border-radius:8px;background:#192942;margin:7px 0;padding:9px;line-height:1.55;min-height:82px}
+.forgeLine>div,.scoutLine>div{flex:1}
+.forgeLine span,.forgeLine small,.scoutLine span{display:block;font-size:14px}
+.forgeLine small,.maxed{color:#85efd4}
+.forgeLine button{flex-direction:column;font-size:14px;gap:1px;padding:6px 8px;min-width:120px}
+.forgeLine button:disabled{filter:none;background:#344660;box-shadow:none;color:#bacde6;border-color:#526480}
+.forgeLine button .ore,.forgeLine .cost{display:flex;gap:2px}
+.forgeLine .ore img{width:18px;height:18px}
+.forgeLine button .lack{color:#ff917b}
+#arena .grades{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#arena .grades button{font-size:13px}
+#arena .grades button[data-grade="3"]{order:1}
+.raidHint{font-size:14px;margin:6px 0;color:#ffe096}
+@media(max-width:1160px){#keys{display:none}}
+@media(max-width:560px){
+ #arms .arm{width:clamp(42px,14vw,62px)}
+ #arms{gap:3px}
+ #arms .split{display:none}
+ #modal:has(#smithy){padding:13px}
+ #smithy nav button{font-size:13px}
+ .forgeLine{gap:6px;padding:7px 5px}
+ .forgeLine>img{display:none}
+ .forgeLine span,.forgeLine small,.forgeLine b,.benchFoot,.benchMsg{font-size:12px}
+ .forgeLine button{padding:6px 3px;min-width:99px}
+ .forgeLine .ore img{width:15px;height:15px}
+ #arena .grades button{font-size:11px}
+}
+#available:not(:empty){color:#192332;background:#97f8c4;box-shadow:0 1px 2px #141526}
+#smithy .benchStock strong{font-size:18px;color:#99f3d0}
+.skillList{display:grid;gap:5px}
+.skillRow{display:flex;align-items:center;gap:12px;background:#182640;padding:7px 10px;border-radius:7px;border:1px solid #3a5172}
+.skillRow div{flex:1;line-height:1.4}
+.skillRow small{display:block;font-size:13px;color:#d0daec}
+.skillRow button{width:34px;height:34px;border-radius:6px;box-shadow:0 2px #0f1628,inset 0 0 0 2px #7094be;background:#365477;font-size:20px}
+.skillRow button[data-delta="1"]:enabled{background:#20725d;box-shadow:0 2px #0f1628,inset 0 0 0 2px #5cc59b}
+.skillRow button:disabled{opacity:.58}
+.skillRow span{display:flex;gap:4px}
+.skillRow i{display:block;width:14px;height:20px;background:#0b1630;border:2px solid #405275;border-radius:3px}
+.skillRow i.lit{background:#ffc74d;border-color:#ffe797;box-shadow:inset 0 -4px #ec8d2c}
+.skillSave{display:flex;gap:8px;margin-top:12px}
+.skillSave button{flex:1;padding:9px 5px;font-size:15px}
+@media(max-width:460px){
+ .skillRow{padding:6px;gap:5px}
+ .skillRow small{font-size:11px}
+ .skillRow img{width:22px;height:22px}
+ .skillRow i{width:10px;height:15px}
+ .skillRow button{width:29px;height:32px}
+}
+@media(max-height:740px){
+ .skillRow{padding-block:4px}
+ #smithy .benchMsg{margin:7px 0;font-size:13px}
+}

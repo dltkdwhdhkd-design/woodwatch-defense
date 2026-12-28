@@ -1,4 +1,6 @@
-import {edgeX,edgeY} from './world.js'
+import {workshop} from './workshop.js'
+import {specialty,monsters} from './economy.js'
+import {edgeX,edgeY,gearLevel,skillCap,spent} from './world.js'
 import {tactics} from './tactics.js'
 import {cadence,trackMotion} from './motion.js'
 import {gameURL,post,inSeoul} from './network.js'
@@ -56,12 +58,16 @@ function panel(title,html,lock=false){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+const smith=workshop({panel,modal,game:()=>({m,me,pending}),act,costIcons,home:()=>$('homeBase').click()})
 const mapUI=tactics({panel,modal,game:()=>({m,me}),send:act,toast})
 modal.oncancel=e=>{if(modal.dataset.lock)e.preventDefault()}
 function guide(){
  panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>기지를 가장 오래 지킨 조</strong>가 승리합니다. 일반 방은 다섯 밤을 막으면 승리합니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
  '<h3>낮 · 채집과 건설</h3><p>첫날 낮은 42초, 그다음부터는 36초예요. 시간이 다 되면 자동으로 밤이 시작됩니다.</p><p>WASD나 방향키로 움직이세요. 이동할 곳을 클릭하거나 화면의 조이스틱을 사용해도 됩니다.</p><p>통나무, 바위, 수정, 상자를 누르거나 가까이 가서 <strong>E</strong>로 채집하세요. 배낭은 18개까지 담습니다. 중앙 성에 가져와 보관해야 모두 쓸 수 있어요.</p>'+
  '<h3>전술 지도 · M</h3><p>전술 지도에서 자원, 대원, 몬스터와 화살탑 사거리를 확인하세요. 흰 테두리가 나, 노란 화살표가 습격 방향입니다. 지도를 누르면 같은 조 대원에게 6초간 지원 신호가 보입니다.</p>'+
+ '<h3>특성과 대장간 · B</h3><p>대기실이나 낮에 내 특성을 자유롭게 찍으세요. 3점으로 시작해 아침마다 2점씩, 최대 12점까지 얻습니다. 낮에는 무료로 다시 나눌 수 있어요. 조원이 낮에 중앙 성에서 무기를 강화하면 모두가 그 무기를 강화된 상태로 씁니다. 무기는 언제든 교체할 수 있어요.</p>'+
+ '<p>조 전체가 5마리 처치할 때마다 목재 2개와 돌 1개, 10마리마다 수정 1개도 창고에 쌓입니다. 타워와 가시나무벽으로 처치해도 포함돼요.</p>'+
+ '<p>습격 정보에서 오늘 밤의 주요 적을 확인하세요. 파괴병은 방벽에 세 배 피해를 줍니다. 해골 궁수의 붉은 조준선을 피하세요. 밤박쥐는 방벽을 통과하니 활이나 지팡이로 맞히세요. 일반 화살탑은 밤박쥐를 우선 공격합니다.</p>'+
  '<h3>자유 건설</h3><p><strong>4 방벽 · 5 화살탑</strong>을 고르고 카드나 Q로 종류를 바꾸세요. 빈 땅을 골라 설치하세요. 초록은 설치 가능, 빨강은 불가입니다. 방벽은 R로 돌리고 끝을 맞춰 이을 수 있어요. 화살탑의 점선은 사거리입니다. PC는 클릭, 터치는 위치를 고른 뒤 설치를 누르세요. Esc 또는 우클릭으로 마칩니다.</p>'+
  '<p>나무벽은 저렴하고 돌벽은 타격마다 피해를 줄여요. 가시나무벽은 적이 때릴 때 반격합니다. 화살탑은 사거리가 길고 빠릅니다. 서리 화살탑은 2초간 주변 적을 45% 느리게 하고, 불화살탑은 2초 동안 네 번 피해를 줍니다. 입구에서 적을 모아 두 효과를 겹쳐 보세요.</p>'+
  '<p>성에서 먼 외곽에는 더 많은 자원이 있어요. M으로 지도를 확인하고, 밤이 오기 전에 성으로 돌아오세요.</p>'+
@@ -228,7 +234,7 @@ function strike(){
  facing()
  const w=me.weapon,aimX=me.aimX??me.face,aimY=me.aimY??0
  nextStrike=now+attacks[w].cool*1000
- localStrike={seq:seq+1,w,dx:aimX,dy:aimY,x:me.x,y:me.y,start:now/1000}
+ localStrike={seq:seq+1,w,lv:gearLevel(m,w),rank:me.skills?.[w]||0,dx:aimX,dy:aimY,x:me.x,y:me.y,start:now/1000}
  sound([285,760,415][w],[.16,.13,.27][w])
  act('attack',{aimX,aimY})
 }
@@ -289,6 +295,10 @@ function accept(r,sent,requestId){
    else if(modal.dataset.lock){modal.dataset.lock='';modal.close()}
  }else if(['won','lost'].includes(m.phase)&&prev.host!==m.host)results()
  if(prev&&prev.round===m.round){
+   if(!modal.open){
+     const enhanced=weapons.findIndex((_,i)=>gearLevel(m,i)>gearLevel(prev,i))
+     if(enhanced>=0)toast('조 전체 · '+weapons[enhanced]+' Lv.'+gearLevel(m,enhanced))
+   }
    const ping=m.pings?.find(s=>s.id!==me.id&&!prev.pings?.some(b=>b.id===s.id&&b.t===s.t))
    if(ping){sound(925,.18);toast((m.players.find(p=>p.id===ping.id)?.name||'대원')+' · 지원 요청!  전술 지도 확인',1800)}
  }
@@ -340,6 +350,8 @@ const remain=()=>m.total-m.count+m.enemies.length+(m.bank?.queue.length||0)
 
 function render(){
  let core=m.build[0],lobby=m.phase==='lobby',day=m.phase==='day',night=m.phase==='night',party=m.players.length
+ const free=skillCap(m,me)-spent(me.skills)
+ html('available',free>0&&!night?'+'+free:'')
  $('radar').hidden=!day&&!night
  $('connection').hidden=!!m.practice
  $('radar').classList.toggle('signal',!!m.pings?.length)
@@ -357,14 +369,19 @@ function render(){
  $('clock').classList.toggle('lastSeconds',warning)
  html('crew',m.players.map(p=>'<div class="member" style="color:'+colors[p.id]+'"><i style="background:currentColor"></i>'+safe(p.name)+(p.id===m.host?' ♛':'')+(p.online?'':' · 접속 끊김')+'</div>').join(''))
  if(buildMode)html('mission',buildMode==='wall'?'방벽 · Q 종류 변경 · R 회전':'화살탑 · Q 종류 변경 · 점선은 사거리')
- else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'선생님의 시작 신호를 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'4 방벽 · 5 화살탑')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
+ else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'B로 내 특성을 찍고 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'주력 '+monsters[specialty(m.day)]+' · B 대장간')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
  $('phase').hidden=!host()||!(lobby||day)
  $('phase').classList.toggle('skip',day);html('phase',lobby?symbol('swords',26)+'첫날 시작':'밤 시작')
  if((lobby||me.revive||!day&&!night)&&buildMode)setMode('')
- for(let i=0;i<3;i++)$('w'+i).classList.toggle('active',!buildMode&&me.weapon===i)
+ for(let i=0;i<3;i++){
+   $('w'+i).classList.toggle('active',!buildMode&&me.weapon===i)
+   const lv=gearLevel(m,i)
+   html('level'+i,lv>1?'Lv.'+lv:'')
+   $('w'+i).title=weapons[i]+' Lv.'+lv
+ }
  for(const id of ['wall','tower']){ $(id).disabled=lobby||!!me.revive;$(id).classList.toggle('active',id===buildMode) }
  renderActions()
- if(modal.open)roster()
+ if(modal.open){roster();smith.refresh()}
 }
 function currentFocus(){
  if(buildMode||me.revive||m.phase==='lobby')return -1
@@ -393,8 +410,10 @@ function use(j){
 $('interact').onclick=e=>{let b=e.target.closest('button');if(b)use(+b.dataset.slot)}
 $('phase').onclick=()=>act(m.phase==='lobby'?'start':'dusk')
 $('homeBase').onclick=()=>{goal={...sites[0],site:0};remembered=null;sync(true)}
-$('arms').innerHTML=artwork.map((w,i)=>'<button class="arm" id="w'+i+'" title="'+weapons[i]+'"><small>'+(i+1)+'</small>'+symbol(w,34)+['장검','활','지팡이'][i]+'</button>').join('')+
+$('arms').innerHTML=artwork.map((w,i)=>'<button class="arm" id="w'+i+'" title="'+weapons[i]+'"><small>'+(i+1)+'</small>'+symbol(w,34)+'<i id="level'+i+'"></i>'+['장검','활','지팡이'][i]+'</button>').join('')+
  '<div class="split"></div>'+['wall','tower'].map((kind,i)=>'<button class="arm build" id="'+kind+'" title="'+title[kind]+' 건설"><small>'+(i+4)+'</small>'+symbol(kind+'Build',34)+title[kind]+'</button>').join('')
+$('arms').insertAdjacentHTML('beforeend','<button class="arm" id="workshop" title="내 특성 · 공용 무기 강화 · 습격 정보 (B)"><small>B</small>'+symbol('forge',34)+'<i id="available"></i>대장간</button>')
+$('workshop').onclick=smith.open
 function switchWeapon(i){
  if(buildMode)setMode('')
  if(me.weapon!==i||pending.some(a=>a.cmd==='weapon')){me.weapon=i;act('weapon',{weapon:i})}
@@ -464,6 +483,7 @@ $('wall').onclick=()=>setMode('wall');$('tower').onclick=()=>setMode('tower')
 $('cancelBuild').onclick=()=>setMode('');$('rotate').onclick=rotate;$('install').onclick=install
 window.addEventListener('keydown',e=>{
  if(!m||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.code==='KeyB'&&!e.repeat){e.preventDefault();smith.open();return}
  if(e.code==='KeyM'&&!e.repeat&&(!modal.open||$('mapBoard'))){e.preventDefault();mapUI.open();return}
  if(modal.open)return
  const k=e.code
