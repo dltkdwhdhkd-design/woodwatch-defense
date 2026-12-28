@@ -1,6 +1,6 @@
 import {reportView} from './reports.js'
 import {items} from './world.js'
-import {monsters,counters,fares,values,raidLimit,raidCap,eliteCap,raidIssue,unlockDay,playing,standings,marketCard,deal,duration} from './economy.js'
+import {monsters,counters,fares,values,raidLimit,raidCap,raidCosts,raidIssue,unlockDay,playing,standings,marketCard,deal,duration} from './economy.js'
 
 export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back,selected=0,onSelect=()=>{}}){
  const $=id=>document.getElementById(id)
@@ -66,18 +66,21 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
  function raid(me){
    const dest=solo?me:snapshot.teams.find(t=>t.id===target)
    const out=solo?raidLimit:raidCap(me.day),incoming=solo?raidLimit:raidCap(dest?.day||1)
+   const left=Math.max(0,out-(me.sentCost??me.sent)),canReceive=dest?Math.max(0,incoming-(dest.receivedCost??dest.received)):0
+   const max=playing(dest)?Math.floor(Math.min(left/raidCosts[grade],canReceive/raidCosts[grade],snapshot.gold/fares[grade])):0
    const info=solo?'내 기지에 몬스터를 불러 방어를 연습하세요.':me.day===1||dest?.day===1?
      '첫날 보호 중 · 양쪽이 모두 2일차가 되면 슬라임부터 보낼 수 있어요.':
      '낮에 보내면 그날 밤, 밤에 보내면 바로 합류해요. 받는 한도는 모든 공격 조가 공유해요.'
    const targets=solo?'':pickTeam(target,'파견')
    return targets+'<p>'+info+'</p>'+
+     '<div class="raidBudget"><b>남은 '+(solo?'소환':'파견')+' 코스트 '+left+' / '+out+'</b>'+(solo||!dest?'':'<span>'+target+'조 수신 가능 '+canReceive+'코</span>')+'</div>'+
      '<div class="grades">'+monsters.map((s,i)=>{
        const lock=!solo&&Math.min(me.day,dest?.day??me.day)<unlockDay[i]
-       return '<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'" '+(lock?'disabled':'')+'>'+symbol('unit'+i,36)+'<span>'+s+'</span>'+(lock?'<small>'+unlockDay[i]+'일차</small>':coin(fares[i]))+'</button>'
+       return '<button class="'+(grade===i?'chosen':'')+'" data-grade="'+i+'" '+(lock?'disabled':'')+'>'+symbol('unit'+i,36)+'<span>'+s+' · '+raidCosts[i]+'코</span>'+(lock?'<small>'+unlockDay[i]+'일차</small>':coin(fares[i]))+'</button>'
      }).join('')+'</div>'+
      '<div class="raidHint">'+counters[grade]+'</div>'+
-     '<div class="tradeForm raidForm">'+num('raidQty',count,5,'수량 1~5')+'<b id="quote"></b><button data-order="raid" data-to="'+target+'" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div><p>오늘 보낸 수 '+snapshot.sent+'/'+out+(dest?' · 남은 수신 한도 '+Math.max(0,incoming-dest.received)+'마리':'')+'</p>'+
-     (!solo&&dest&&incoming>=4?'<p>상대 조가 더 받을 수 있는 오크·특수 적은 합계 '+Math.max(0,eliteCap(dest.day)-dest.eliteReceived)+'마리예요. 오크 왕과 드래곤은 합쳐서 하루 한 마리까지 가능해요.</p>':'')
+     '<div class="tradeForm raidForm">'+num('raidQty',count,raidLimit,'수량')+'<button class="mini" data-max="'+max+'" '+(!max?'disabled':'')+'>최대 '+max+'</button><b id="quote"></b><button data-order="raid" data-to="'+target+'" class="gold">'+(solo?'소환':target?target+'조에 파견':'파견')+'</button></div>'
+
  }
  function score(){
    const rows=standings(snapshot.teams)
@@ -92,8 +95,8 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
    if(!tag)return
    const amount=tab==='raid'?count*fares[grade]:qty*(solo?values[which]:unit)
    const valid=x=>Number.isInteger(x)&&x>0
-   const ok=tab==='raid'?valid(count)&&count<=5:valid(qty)&&qty<=20&&(solo||valid(unit)&&unit<=99)
-   tag.innerHTML=ok?'총 '+coin(amount):'수량 확인'
+   const ok=tab==='raid'?valid(count)&&count<=raidLimit:valid(qty)&&qty<=20&&(solo||valid(unit)&&unit<=99)
+   tag.innerHTML=ok?(tab==='raid'?count*raidCosts[grade]+'코 · ':'총 ')+coin(amount):'수량 확인'
    if(tab==='direct'){
      const issue=!ok?'수량과 금액을 확인하세요.':!snapshot.teams.some(g=>g.id===partner&&playing(g))?'거래할 조를 선택하세요.':
        snapshot.requests?.some(q=>q.from===game.team&&q.to===partner)?'이 조에 이미 요청했어요.':
@@ -103,14 +106,14 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
      return
    }
    const dest=snapshot.teams.find(g=>g.id===(solo?game.team:target))
-   const issue=tab!=='raid'?'':solo?(snapshot.sent+count>raidLimit?'오늘의 소환 한도를 넘어요.':''):
+   const issue=tab!=='raid'?'':solo?((dest.sentCost??snapshot.sent)+count*raidCosts[grade]>raidLimit?'오늘의 소환 한도를 넘어요.':''):
      dest&&!playing(dest)?'선택한 조의 경기가 끝났어요. 다른 조를 선택하세요.':
      raidIssue(snapshot.teams.find(g=>g.id===game.team),dest,grade,count)
    $('purchaseIssue').textContent=!ok?'수량 또는 가격을 확인하세요.':tab==='raid'?
      issue||(!dest?'':snapshot.gold<amount?'금화가 '+(amount-snapshot.gold)+'개 부족해요.':
      '')
      :snapshot.stock[which]<qty?'창고에 판매할 물자가 부족해요.':solo&&snapshot.gold<amount?'구매할 금화가 부족해요.':''
-   root.querySelectorAll('.bill button,.raidForm button').forEach(b=>{
+   root.querySelectorAll('.bill button,.raidForm [data-order]').forEach(b=>{
      const kind=b.dataset.order
      b.disabled=busy||!ok||(kind==='raid'?(!dest||snapshot.gold<amount||!!issue):kind==='buy'?snapshot.gold<amount:snapshot.stock[which]<qty)
    })
@@ -193,7 +196,8 @@ export function showArena({game,modal,panel,request,randomKey,symbol,redraw,back
      paint();return
    }
    if(b.dataset.side){side=b.dataset.side;paint();return}
-   if(b.dataset.grade!=null){grade=Number(b.dataset.grade);paint();return}
+   if(b.dataset.max!=null){count=Number(b.dataset.max);$('raidQty').value=count;quote();return}
+   if(b.dataset.grade!=null){grade=Number(b.dataset.grade);count=1;paint();return}
    const kind=b.dataset.order
    if(!kind)return
    const to=Number(b.dataset.to)

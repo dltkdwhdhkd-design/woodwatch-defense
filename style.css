@@ -704,3 +704,9 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 .reportInfo summary{color:#99eccc}
 .reportInfo div{margin-top:6px}
 @media(max-width:480px){.reportCard{padding:8px}.reportCard th,.reportCard td{padding:5px 2px;font-size:11px}.teamStats span{padding:4px;font-size:12px}.teamStats b{font-size:13px}#modal:has(.reportCard){padding:17px 12px}}
+.raidBudget{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:7px 9px;background:#11213c;border-radius:6px;color:#b5e9ff;font-size:14px}
+.raidBudget b{color:#ffdc83}
+#arena .raidForm{flex-wrap:wrap;align-items:flex-end}
+#arena .raidForm #quote{flex:auto;align-self:center;text-align:center;font-size:14px}
+#arena .raidForm [data-max]{font-size:13px;min-height:36px;padding:5px}
+@media(max-width:440px){#arena .raidForm .gold{width:100%}#arena .grades button{font-size:12px}}
