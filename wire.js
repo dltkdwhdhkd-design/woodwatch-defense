@@ -1,0 +1,51 @@
+import {templates} from './world.js'
+
+// Self-contained snapshots. Packet loss and reordering never require a previous
+// frame to decode the next one. Only display values are quantized.
+const pos=n=>Math.round(n*10)/10
+const unit=n=>Math.round(n*1000)/1000
+export function packReply(reply){
+ if(!reply.state)return reply
+ const {state:m,...meta}=reply
+ const {team,host,round,phase,day,clock,survived,left,count,total,kills,stock,forfeit}=m
+ const ready=[]
+ for(let i=1;i<m.build.length;i++){
+   if(m.build[i].ready>clock)ready.push(i,pos(m.build[i].ready))
+ }
+ const players=m.players.map(p=>{
+   const s=p.strike
+   const data=[p.id,p.name,pos(p.x),pos(p.y),Math.ceil(p.hp),p.weapon,p.face,unit(p.aimX??p.face),unit(p.aimY??0),
+     pos(p.revive),p.kills,p.builds,p.gathered,+p.online|(+p.moving<<1)|(+!!p.hit<<2),
+     s?[s.seq,unit(s.t),s.w,unit(s.dx),unit(s.dy),pos(s.x),pos(s.y),+!!s.done,pos(s.distance||0)]:0]
+   if(p.id===reply.you)data.push(p.bag,p.ack,p.life||0,p.msgId||0,p.message)
+   return data
+ })
+ const pieces=m.pieces.map(s=>[s.id,+(s.kind==='tower'),s.side,s.x,s.y,s.lv,s.hp,s.max])
+ const enemies=m.enemies.map(e=>[e.id,e.type,pos(e.x),pos(e.y),e.hp,e.max,pos(e.cd),+(e.flash>0),e.raid])
+ const effects=m.effects.filter(f=>clock-f.t<.56).map(f=>[f.id,f.type,pos(f.x),pos(f.y),pos(f.u),pos(f.v),unit(f.t)])
+ return {...meta,wire:2,state:{team,host,round,phase,day,clock:unit(clock),survived:unit(survived||0),left:unit(left),
+   count,total,kills,stock,forfeit,core:m.build[0],ready,players,pieces,enemies,effects,
+   gold:m.bank?.gold??m.gold,extra:m.bank?.queue.length??m.extra,notice:m.bank?.notice||undefined,pings:m.pings}}
+}
+export function unpackReply(reply){
+ if(reply.wire!==2)return reply
+ const m=reply.state
+ m.build=templates();m.build[0]=m.core
+ for(let i=0;i<m.ready.length;i+=2)m.build[m.ready[i]].ready=m.ready[i+1]
+ m.players=m.players.map(([id,name,x,y,hp,weapon,face,aimX,aimY,revive,kills,builds,gathered,flags,s,bag,ack,life,msgId,message])=>{
+   const p={id,name,x,y,hp,weapon,face,aimX,aimY,revive,kills,builds,gathered,
+     online:!!(flags&1),moving:!!(flags&2),hit:!!(flags&4)}
+   if(s){
+     const [seq,t,w,dx,dy,x,y,done,distance]=s
+     p.strike={seq,t,w,dx,dy,x,y,done,distance}
+   }
+   if(bag)Object.assign(p,{bag,ack,life,msgId,message})
+   return p
+ })
+ m.pieces=m.pieces.map(([id,tower,side,x,y,lv,hp,max])=>({id,kind:tower?'tower':'wall',side,x,y,lv,hp,max}))
+ m.enemies=m.enemies.map(([id,type,x,y,hp,max,cd,flash,raid])=>({id,type,x,y,hp,max,cd,flash,raid}))
+ m.effects=m.effects.map(([id,type,x,y,u,v,t])=>({id,type,x,y,u,v,t}))
+ m.bank={gold:m.gold,notice:m.notice||'',queue:Array(m.extra||0)}
+ delete reply.wire
+ return reply
+}

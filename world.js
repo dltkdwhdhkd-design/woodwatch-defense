@@ -1,0 +1,122 @@
+export const dist=(a,b={x:0,y:0})=>Math.hypot(a.x-b.x,a.y-b.y)
+export const cap=(n,min,max)=>Math.min(max,Math.max(min,n))
+export const sides=['북','동','남','서']
+export const items=['목재','돌','수정']
+export const weapons=['장검','활','불꽃 지팡이']
+export const colors=['#62cfff','#ff7475','#75eb84','#e1a0ff']
+export const costs=['나무','돌','수정']
+export const nightly=[[0,1],[2,3],[0,2,1],[3,1,2],[0,1,2,3]]
+export function polar(side,along,away){
+  return [{x:along,y:-away},{x:away,y:along},{x:-along,y:away},{x:-away,y:-along}][side]
+}
+export const anchor={x:0,y:15}
+export const sites=[{kind:'core',x:0,y:15}]
+const groups=[
+ [[-147,-10],[-209,54],[-134,146],[28,189],[166,45],[216,-81],[82,-164],[-105,-145],[-256,-111],[284,134],[-309,108],[-35,-233],[352,32],[-180,235],[185,213],[175,-235]],
+ [[-154,-79],[-71,155],[142,112],[141,-69],[26,-143],[-234,-16],[230,0],[44,243],[-201,-189],[82,-244],[268,-173],[-309,188]],
+ [[-173,98],[178,-139],[78,170],[-66,-175],[277,70],[-264,-59],[-136,228],[240,232]],
+ [[-247,146],[307,-64],[19,-246],[122,251],[-315,-181]]
+]
+groups.forEach((group,i)=>group.forEach(([x,y])=>sites.push({kind:'node',x,y,item:i})))
+export const templates=()=>sites.map(s=>s.kind==='node'?{ready:0}:{lv:1,hp:600,max:600})
+export const bagSize=p=>p.bag.reduce((a,b)=>a+b,0)
+export const enough=(stock,price)=>price.every((c,i)=>c<=stock[i])
+export const price={wall:[3,1,0],tower:[8,4,1]}
+export const title={wall:'방벽',tower:'화살탑'}
+export const SPEED=150
+export const siteAt=(m,i)=>sites[i]||m.pieces.find(s=>s.id===i)
+export const size=s=>s.kind==='wall'?(s.side?[5,30]:[30,5]):s.kind==='tower'?[11,10]:[33,26]
+export const boxDistance=(s,p)=>{
+ const [w,h]=size(s)
+ return Math.hypot(Math.max(0,Math.abs(s.x-p.x)-w),Math.max(0,Math.abs(s.y-p.y)-h))
+}
+export function within(s,p){
+ if(s.kind==='node')return dist(s,p)<=43
+ if(s.kind==='core')return boxDistance({kind:'core',x:0,y:0},p)<=23
+ return boxDistance(s,p)<=28
+}
+// Rendering and validation use the same world coordinates. No fixed pads.
+export function buildError(m,s,ignore=0){
+ if(!s||!['wall','tower'].includes(s.kind)||![0,1].includes(s.side)||![s.x,s.y].every(Number.isInteger))return '위치를 선택하세요'
+ const [x,y]=size(s)
+ if(Math.abs(s.x)+x>376||Math.abs(s.y)+y>276)return '지도 안에 설치하세요'
+ if(Math.abs(s.x)<x+36&&Math.abs(s.y)<y+27)return '중앙 성과 겹쳐요'
+ if(sites.some(q=>q.kind==='node'&&boxDistance(s,q)<11))return '채집 장소와 겹쳐요'
+ for(const b of m.pieces){
+   if(ignore&&b.id===ignore)continue
+   const [u,v]=size(b)
+   if(Math.abs(s.x-b.x)<x+u&&Math.abs(s.y-b.y)<y+v)return '다른 시설과 겹쳐요'
+ }
+ if(m.enemies.some(e=>e.hp>0&&boxDistance(s,e)<10))return '적이 지나가는 중이에요'
+ return ''
+}
+export function placement(m,kind,side,x,y){
+ const s={kind,side:kind==='wall'?side:0,x:Math.round(x),y:Math.round(y)}
+ if(kind==='wall'){
+  // Soft snapping only near existing ends. Empty ground remains continuous.
+  let gap=10,closest
+  for(const w of m.pieces)if(w.kind==='wall'){
+   for(let sign of [-1,1]){
+    let point={...w}
+    if(w.side===s.side)point[s.side?'y':'x']+=60*sign
+    else{
+      point[s.side?'y':'x']+=35*sign
+      point[s.side?'x':'y']+=25*Math.sign(s[s.side?'x':'y']-w[s.side?'x':'y'])
+    }
+    let d=dist(s,point)
+    if(d<gap){gap=d;closest=point}
+   }
+  }
+  if(closest){s.x=closest.x;s.y=closest.y}
+ }
+ return s
+}
+export function near(m,p,at=p,r=37){
+ let best=-1,d=r
+ sites.forEach((s,i)=>{
+   if(s.kind==='node'&&m.build[i].ready>m.clock)return
+   let n=dist(s,at)
+   if(s.kind==='core')n=Math.min(n,dist({x:0,y:-9},at))
+   if(n<d){d=n;best=i}
+ })
+ for(const s of m.pieces){
+   let n=boxDistance(s,at)
+   if(at!==p&&s.kind==='tower'&&Math.abs(at.x-s.x)<12&&at.y<s.y&&at.y>s.y-48)n=0
+   if(n<Math.min(d,28)){d=n;best=s.id}
+ }
+ return best
+}
+export const upgrade=(kind,l)=>kind==='wall'?[3*l,4*l,l-1]:[6*l,4*l,2*l]
+export function refund(s){
+ const c=[...price[s.kind]]
+ for(let l=1;l<s.lv;l++)upgrade(s.kind,l).forEach((n,i)=>c[i]+=n)
+ return c.map(n=>Math.floor(n*s.hp/s.max))
+}
+export function options(m,p,i){
+ const s=siteAt(m,i)
+ if(!s)return []
+ const b=m.build[i]||s,l=b.lv,out=[]
+ const add=(name,cost,cmd)=>out.push({name,cost,cmd})
+ if(s.kind==='node'){
+   add(s.item===3?'보급 상자 열기':items[s.item]+' 채집',[], 'take')
+ }else if(s.kind==='core'){
+   if(bagSize(p))add('창고에 보관',[],'store')
+   if(l<4)add('기지 강화',[7+4*l,5+3*l,2*l],'improve')
+   if(b.hp<b.max)add('기지 수리',[3,2,0],'mend')
+ }else{
+   if(l<3)add(title[s.kind]+' 강화',upgrade(s.kind,l),'improve')
+   if(b.hp<b.max)add('수리',[2,1,0],'mend')
+   if(m.phase==='day')add('철거',[],'remove')
+ }
+ return out
+}
+export function walk(p,dx,dy,dt,goal){
+ let f=SPEED*dt/Math.max(1,Math.hypot(dx,dy))
+ if(goal){
+   const d=dist(p,goal)
+   f=Math.min(SPEED*dt,Math.max(0,d-(goal.site==null?0:13)))/Math.max(d,.001)
+   dx=goal.x-p.x;dy=goal.y-p.y
+ }
+ if(dx*f)p.face=Math.sign(dx)
+ p.x=cap(p.x+dx*f,-375,375);p.y=cap(p.y+dy*f,-276,276)
+}
