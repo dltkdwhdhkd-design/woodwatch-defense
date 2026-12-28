@@ -176,7 +176,7 @@ export function deal(m,other,o,now=Date.now()){
 
 // Records belong to the base where the work was done. A seat can be reused
 // after a transfer, so use a stable, private participant key within the round.
-const countersForReport=['builds','upgrades','repairs','healed','gathered','wood','stone','gems','attacks','damage','kills']
+const countersForReport=['builds','upgrades','repairs','rescues','healed','gathered','wood','stone','gems','attacks','damage','kills']
 function emptyRecord(p){
  return {name:p.name,...Object.fromEntries(countersForReport.map(k=>[k,0]))}
 }
@@ -189,7 +189,7 @@ export function record(m,p,field,n=1){
  const key=p.sid||(p.actor??='seat'+m.records.length)
  let r=m.records.find(r=>r.key===key)
  if(!r){r={key,...emptyRecord(p)};m.records.push(r)}
- r[field]+=n
+ r[field]=(r[field]||0)+n
  return r
 }
 export function roundReport(m){
@@ -201,7 +201,7 @@ export function roundReport(m){
    if(!m.records){r.gathered=p.gathered;r.kills=p.kills}
    rows.push(r)
  }
- const totals=Object.fromEntries(countersForReport.map(k=>[k,rows.reduce((n,r)=>n+r[k],0)]))
+ const totals=Object.fromEntries(countersForReport.map(k=>[k,rows.reduce((n,r)=>n+(r[k]||0),0)]))
  const share=(v,t)=>t?v/t:0
  let best=0
  for(const r of rows){

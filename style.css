@@ -721,3 +721,20 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
 .shelf small{color:#b8ccdf}
 #toShop:not([hidden]){display:flex;justify-content:center;align-items:center;gap:6px;font-size:16px;min-height:38px;margin:8px 0}
 @media(max-width:470px){.shelf>div:last-child{width:100%}.shelf button{flex:1}}
+
+#resumeTeam{background:#215747;color:#c7ffde;border:2px solid #73d69d;min-height:44px;height:auto;font-size:16px;padding:9px;box-shadow:0 3px #0b1c31;overflow-wrap:anywhere}
+#resumeTeam:enabled:hover{background:#297057}
+
+#interact.rescue button{color:#d7ffdf;background:#174b3d;box-shadow:inset 0 0 0 2px #70edaa,0 2px #15223b}
+
+#teacherResults{width:min(96vw,1140px);max-height:92dvh;padding:20px 25px}
+#teacherResults .resultHead{position:sticky;top:-20px;background:#253651;z-index:1;gap:12px;padding:10px 0}
+#teacherResults .resultHead button{width:auto;height:auto;padding:8px 14px}
+#teacherResults>.reportTable{background:#14243d;border-radius:8px;border:1px solid #47688d}
+#teacherResults>.reportTable table{width:100%;text-align:right;white-space:nowrap;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+#teacherResults>.reportTable :is(td,th){padding:11px 8px;border-bottom:1px solid #324963}
+#teacherResults>.reportTable th{color:#bce9ff}
+#teacherResults>.reportTable tr>:first-child{position:sticky;left:0;text-align:left;background:#1e3453}
+#teacherResults>.reportTable td:last-child{color:#ffdf92}
+#reopenResults{font-size:17px;margin:9px 0 15px}
+@media(max-width:560px){#teacherResults{padding:15px}#teacherResults h2{font-size:17px}#teacherResults .resultHead{top:-15px}}
