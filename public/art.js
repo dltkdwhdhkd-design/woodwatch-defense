@@ -1,7 +1,7 @@
 import {screenPoint} from './motion.js'
 import {attacks} from './sim.js'
-import {sites,colors,dist,cap,size,siteAt} from './world.js'
-const W=1200,H=960, ink='#171830'
+import {sites,colors,dist,cap,size,siteAt,towerRange,terrainWidth as W,terrainHeight as H} from './world.js'
+const ink='#171830'
 const paper=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
 const mainScreen=document.querySelector('#field')
 let g=mainScreen.getContext('2d'), seed=33
@@ -114,7 +114,9 @@ function flower(x,y){
 const roofPals=[
   ['#18235a','#203c97','#2860d2','#3783f6','#79d9ff'],
   ['#0f353e','#126049','#188b59','#53bd56','#c2e867'],
-  ['#322262','#5030a0','#7843de','#a470ff','#f3b4ff']
+  ['#322262','#5030a0','#7843de','#a470ff','#f3b4ff'],
+  ['#154365','#0c7cad','#30bcdd','#79f3ff','#edffff'],
+  ['#5f2133','#b42c2b','#e84e20','#ff8d25','#ffdb6c']
 ]
 function roof(x,y,w,h,index=0){
   let p=roofPals[index],r=w/2
@@ -493,26 +495,26 @@ function crystals(x,y){
 function terrain(){
  seed=821
  g.translate(W/2,H/2)
- box(-600,-480,1200,960,'#77bb41')
- for(let i=0;i<1150;i++){
-  let x=rand(-600,600),y=rand(-480,480),r=rand(6,44)
+ box(-W/2,-H/2,W,H,'#77bb41')
+ for(let i=0;i<2980;i++){
+  let x=rand(-W/2,W/2),y=rand(-H/2,H/2),r=rand(6,44)
   const c=pick(['#91c745','#85c243','#69af3a','#68ad40','#84c63f','#99cd48','#71b638'])
   oval(x,y,r,r*.57,c)
   for(let j=0;j<9;j++)oval(x+rand(-r,r),y+rand(-r/2,r/2),rand(3,14),rand(3,9),c)
  }
- for(let i=0;i<19200;i++){
-  let x=rand(-480,480),y=rand(-370,370),c=pick(['#bbe24e','#6fa734','#a4da4a','#d0e857','#579e38','#86c833','#a4d637'])
+ for(let i=0;i<66800;i++){
+  let x=rand(-860,860),y=rand(-650,650),c=pick(['#bbe24e','#6fa734','#a4da4a','#d0e857','#579e38','#86c833','#a4d637'])
   box(x,y,rand(1,4),1,c)
   if(i%3===0){box(x-1,y-1,1,1,c);box(x+1,y-2,1,2,c)}
  }
- for(let i=0;i<260;i++){
-   let x=rand(-390,390),y=rand(-295,295)
+ for(let i=0;i<820;i++){
+   let x=rand(-760,760),y=rand(-570,570)
    for(let j=0;j<rand(2,6);j++)flower(x+rand(-10,10),y+rand(-6,6))
  }
  // Cart tracks through the clearing.
  for(let j=0;j<2;j++)for(let n=0;n<4;n++){
    const r=[20,17,15,11][n],c=['#a8bc40','#cd9b45','#e7b655','#f4c76d'][n]
-   for(let i=-400;i<=400;i++){
+   for(let i=-800;i<=800;i++){
      let a=Math.sign(i)*Math.max(0,Math.abs(i)-100)
      let off=Math.sin(a/41)*10+Math.sin(a/17)*3
      if(j===1)box(i,off-r+rand(-2,2),1,r*2+rand(-2,2),c)
@@ -530,7 +532,7 @@ function terrain(){
    oval(x,y,rand(1,7),rand(1,4),c)
   }
  }
- for(let [x,y] of [[224,-94],[-240,96],[233,171],[-310,-118]]){
+ for(let [x,y] of [[224,-94],[-240,96],[233,171],[-310,-118],[409,-416],[-591,295],[-412,394],[612,227],[246,-402],[-312,-447],[-633,-337]]){
    for(let k=0;k<4;k++)for(let j=-32;j<33;j++){
      let h=Math.sqrt(1-(j/33)**2)*(27-2*k)
      let X=x+j,Y=y+Math.sin(j/11)*4
@@ -544,12 +546,12 @@ function terrain(){
  }
  // Rings of varied tree silhouettes and small undergrowth.
  let forest=[]
- for(let i=0;i<680;i++){
-   let x=rand(-580,580),y=rand(-460,460)
-   if(Math.abs(x)>395||Math.abs(y)>310)forest.push([x,y,rand(48,82)])
+ for(let i=0;i<1350;i++){
+   let x=rand(-945,945),y=rand(-756,756)
+   if(Math.abs(x)>780||Math.abs(y)>594)forest.push([x,y,rand(48,82)])
  }
- for(let i=0;i<260;i++){
-   let x=rand(-402,402),y=rand(-300,300)
+ for(let i=0;i<820;i++){
+   let x=rand(-759,759),y=rand(-570,570)
    if(Math.abs(x)<52||Math.abs(y)<45||Math.hypot(x,y)<144)continue
    if(sites.some(s=>Math.abs(x-s.x)<32&&y-s.y>-5&&y-s.y<62))continue
    forest.push([x,y,rand(26,54)])
@@ -559,7 +561,7 @@ function terrain(){
  }
  const cache=new Map()
  for(let [x,y,h] of forest.sort((a,b)=>a[1]-b[1])){
-   let full=Math.abs(x)>375||Math.abs(y)>280||rnd()<.38
+   let full=Math.abs(x)>750||Math.abs(y)>552||rnd()<.38
    let key=round(h/5)+(full?30:0)
    if(!cache.has(key))cache.set(key,paint(140,128,()=>{
    let x=70,y=111
@@ -612,13 +614,41 @@ function rampart(s,b){
  if(!b.lv){rock(s.x,s.y,5);return}
  const vertical=s.side%2,lv=b.lv
  const pos=(i)=>[s.x+(vertical?0:i),s.y+(vertical?i:0)]
+ if(b.variant===1){
+   const h=13+lv*3
+   for(let i=0;i<6;i++){
+     let [x,y]=pos(i*10-25)
+     oval(x+2,y+2,8,4,'#2e314a72')
+     frame(x-6,y-h,13,h+3,'#52566f',ink)
+     for(let j=0;j<lv+1;j++){
+       const Y=y-4-j*5
+       frame(x-5,Y,11,6,(i+j)%2?'#818da6':'#a4adbf','#3a435f')
+       box(x-4,Y+1,8,1,'#d2dbe0')
+     }
+     frame(x-6,y-h-3,13,6,'#aab6c7',ink)
+     box(x-5,y-h-2,10,2,'#edf2ee')
+     if(i%2===0||i===5){
+       frame(x-5,y-h-8,10,7,'#8995ac',ink)
+       box(x-4,y-h-7,8,2,lv===3?'#fff398':'#d4dde9')
+     }
+   }
+   return
+ }
  for(let k=-26;k<=26;k+=vertical?5:8){
    let [x,y]=pos(k),h=13+lv*3+(Math.abs(k)>20?3:0)
-   const pal=lv===1?['#462633','#91522a','#d48439','#f6b858']:lv===2?['#352643','#606581','#8896a7','#d0d7de']:['#2a1b40','#4c4a7b','#577ac4','#85d5fc']
+   const pal=b.variant===2?['#321e29','#724032','#ab6132','#eeb562']:lv===1?['#462633','#91522a','#d48439','#f6b858']:lv===2?['#352643','#606581','#8896a7','#d0d7de']:['#2a1b40','#4c4a7b','#577ac4','#85d5fc']
    oval(x+3,y+1,7,4,'#4d332951')
    frame(x-4,y-h,9,h+3,pal[1],pal[0])
    box(x-3,y-h,3,h,pal[2]);box(x+3,y-h+2,1,h-1,'#2b1e315e')
    oval(x,y-h,4,3,pal[0]);oval(x,y-h,3,2,pal[3]);box(x-1,y-h,3,1,pal[2])
+   if(b.variant===2){
+     const dir=(k+26)%(vertical?10:16)?-1:1
+     poly([x-4,y-h,x+dir*6,y-h-10,x+4,y-h+2],ink)
+     poly([x-2,y-h,x+dir*5,y-h-8,x+2,y-h+1],'#fee9bb')
+     line(x-4,y-6,x+5,y-h+3,'#385028',4)
+     box(x-3,y-8,4,3,'#95c93f')
+     poly([x+dir*3,y-9,x+dir*11,y-14,x+dir*4,y-5],'#ffe3a5')
+   }
    if(!vertical)for(let off of [4,11]){
      box(x-4,y-off,9,3,lv===3?'#eda729':pal[0]);box(x-4,y-off,9,1,lv===3?'#ffe985':pal[2])
      box(x,y-off+1,1,1,'#f5da99')
@@ -637,8 +667,18 @@ function turret(s,b,t){
   stone(-8,-22,16,22);trim(-10,-4,20);trim(-10,-23,20)
   windowSlit(0,-18);frame(-7,-36,15,13,'#573737')
   box(-3,-32,7,7,'#83ce4b');box(-2,-30,5,3,'#ffd792')
-  roof(0,-34,24,15,b.lv>1?2:0)
-  if(b.lv>2)jewel(0,-53+Math.sin(t),4)
+  roof(0,-34,24,15,b.variant?2+b.variant:b.lv>1?2:0)
+  if(b.variant){
+    const ice=b.variant===1,accent=ice?'#7ff6ff':'#ff9730'
+    frame(-9,-24,19,5,accent)
+    for(let i=0;i<b.lv;i++)box(-6+i*5,-23,3,3,'#fffbd5')
+    if(ice){
+      poly([0,-64,7,-54,0,-44,-7,-54],ink)
+      poly([0,-62,5,-54,0,-46,-5,-54],'#51e7fc')
+      poly([0,-62,0,-48,-5,-54],'white')
+      star(-9,-48,'#e6ffff',3)
+    }else{frame(-5,-52,11,5,'#66453c');flame(0,-52,t)}
+  }else if(b.lv>2)jewel(0,-53+Math.sin(t),4)
   seed=old
  })
 }
@@ -774,12 +814,16 @@ function glyph(key,size=20){
   return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(['fast','play'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(key==='pause'?5:2.3)+'" stroke-linecap="square" stroke-linejoin="round"><path d="'+shapes[key]+'"/></svg>'
 }
 for(let [name,fn] of Object.entries({wood:()=>logs(16,25),rock:()=>stonePile(16,23),gem:()=>crystals(16,26),sword:blade,chest:()=>chest(16,24),player:()=>knight(15,31,0)}))icons[name]=paint(32,32,fn).toDataURL()
+for(let variant=0;variant<3;variant++){
+ icons['wall'+variant]=paint(36,32,()=>place(18,24,()=>rampart({x:0,y:0,side:0},{lv:1,variant}),.54)).toDataURL()
+ icons['tower'+variant]=paint(36,36,()=>place(18,34,()=>turret({x:0,y:0},{lv:1,variant},0),.51)).toDataURL()
+}
 icons.wallBuild=paint(36,32,()=>place(18,24,()=>rampart({x:0,y:0,side:0},{lv:1}),.54)).toDataURL()
 icons.towerBuild=paint(36,36,()=>place(18,33,()=>turret({x:0,y:0},{lv:1},0),.6)).toDataURL()
 export {symbol,glyph}
 // Static scenery is rendered once from terrain() for all clients.
 const map=new Image()
-map.src='terrain.webp'
+map.src='terrain.webp?v=11'
 let fallback
 map.onerror=()=>{fallback=paint(W,H,terrain)}
 const cacheArt=new Map()
@@ -789,8 +833,8 @@ function cached(key,w,h,x,y,draw){
  g.drawImage(pic,round(x),round(y))
 }
 function drawPiece(s,t){
- if(s.kind==='wall')cached('wall'+s.side+'-'+s.lv,78,94,s.x-39,s.y-60,()=>rampart({x:39,y:60,side:s.side},s))
- else cached('tower'+s.lv,42,78,s.x-21,s.y-68,()=>turret({x:21,y:68},s,t))
+ if(s.kind==='wall')cached('wall'+(s.variant||0)+'-'+s.side+'-'+s.lv,78,94,s.x-39,s.y-60,()=>rampart({x:39,y:60,side:s.side},s))
+ else cached('tower'+(s.variant||0)+'-'+s.lv,42,78,s.x-21,s.y-68,()=>turret({x:21,y:68},s,t))
 }
 function outline(s,c){
  let [w,h]=size(s)
@@ -802,7 +846,7 @@ function ghost(s,valid,t){
  let color=valid?'#6effad':'#ff6556'
  if(s.kind==='tower'){
    g.save();g.strokeStyle=color;g.lineWidth=1;g.setLineDash([3,3])
-   g.beginPath();g.arc(s.x,s.y,136,0,Math.PI*2);g.stroke();g.restore()
+   g.beginPath();g.arc(s.x,s.y,towerRange(s),0,Math.PI*2);g.stroke();g.restore()
  }
  g.save();g.globalAlpha=.74;drawPiece({...s,lv:1},t);g.restore()
  outline(s,color)
@@ -856,7 +900,10 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  camY=home?(short?height*.24:-3):cap(me?.sy||0,-H/2+height/2,H/2-height/2)
  cx=round(width/2-camX);cy=round(height/2-camY)
  g.save();g.translate(cx,cy)
- if(fallback||map.naturalWidth)g.drawImage(fallback||map,-W/2,-H/2)
+ if(fallback||map.naturalWidth){
+   const sx=W/2-cx,sy=H/2-cy
+   g.drawImage(fallback||map,sx,sy,width,height,-cx,-cy,width,height)
+ }
  else box(-cx,-cy,width,height,'#53894b')
  let sky=home?0:m.phase==='night'||m.phase==='lost'?1:m.phase==='day'?cap((9-m.left)/9,0,1):0
  const lamps=home?[[-23,92],[23,92],[-89,-88],[89,-88],[-89,88],[89,88]]:[[-31,23],[31,23]]
@@ -911,7 +958,7 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
  if(blueprint?.point?.kind==='tower'||blueprint?.kind==='tower'){
    g.save();g.setLineDash([4,4]);g.strokeStyle='#8edfffab';g.lineWidth=1
    for(const s of m.pieces)if(s.kind==='tower'){
-     g.beginPath();g.arc(s.x,s.y,124+s.lv*12,0,Math.PI*2);g.stroke()
+     g.strokeStyle=['#ffe48abf','#7cffffc7','#ff9d67cc'][s.variant||0];g.beginPath();g.arc(s.x,s.y,towerRange(s),0,Math.PI*2);g.stroke()
    }
    g.restore()
  }
@@ -928,6 +975,11 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    cached('enemy'+e.type+'-'+pose+'-'+wind,106,100,x-53,y-86,()=>monster(e.type,53,86,pose/12,true,wind))
    textBar(x,y-[27,40,57,81][e.type],22+e.type*5,e.hp,e.max,'#ff6753')
    if(e.raid!=null)star(x-17,y-[25,38,55,79][e.type],'#ffcf3f',4)
+   if(e.frost>0){
+     oval(x,y+1,12+e.type*2,3,'#79f3ff9a')
+     star(x-9,y-5,'#cdfeff',4);star(x+6,y,'#82fcff',3)
+   }
+   if(e.burnTicks)flame(x+9,y-9,t+e.id)
    if(e.flash>0)star(x,y-13,'#fff893',5)
  }
  for(let p of m.players){
@@ -945,10 +997,18 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    let elapsed=m.clock-f.t
    if(elapsed<0)continue
    const {type,x,y,u,v}=f
-   if(type==='tower'&&elapsed<.3){
+   if(type==='thorn'){
+     for(const d of [-1,1])line(u+2*d,v-8,u+12*d,v-16-elapsed*8,'#defa73',2)
+   }else if(['tower','ice','fire'].includes(type)){
+     const color=type==='ice'?'#6bfaff':type==='fire'?'#ff8b39':'#ffdf78'
      const d=cap(elapsed*5,0,1),X=x+(u-x)*d,Y=y+(v-y)*d-12
-     line(X,Y,X+(x-u)*.14,Y+(y-v)*.14,'#ffdf78',2)
-     star(X,Y,'#fff',3)
+     if(elapsed<.24){
+       line(X,Y,X+(x-u)*.14,Y+(y-v)*.14,color,3)
+       star(X,Y,'#fff',3)
+     }else if(type!=='tower'){
+       const r=(elapsed-.24)*118
+       for(let j=0;j<12;j++)star(u+r*Math.cos(j*.524),v-6+r*Math.sin(j*.524),color,2)
+     }
    }else if(['build','loot','hit','die'].includes(type)&&elapsed<.55){
      for(let j=0;j<9;j++)box(u+30*Math.sin(j*53)*elapsed,v-10+28*Math.cos(j*17)*elapsed-4,2,2,type==='hit'?'#ff7151':type==='die'?'#d8a0ff':'#ffe450')
    }

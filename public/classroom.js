@@ -1,4 +1,4 @@
-import {gameURL} from './network.js'
+import {gameURL,inSeoul} from './network.js'
 import {watchClass} from './spectate.js'
 import {duration,standings} from './economy.js'
 import {colors} from './world.js'
@@ -65,7 +65,7 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    code=room;key=token;admin=teacher;groups=initial
    history.replaceState({},'',gameURL(code,admin))
    const top=admin?
-     '<div class="classCode"><div><span>학생 입장 코드</span><b>'+code+'</b></div><div class="inviteTools"><button class="mini" id="showQR">입장 QR</button><button class="blue" id="copyClass">초대 링크 복사</button></div></div>'+
+     '<div class="classCode"><div><span>학생 입장 코드'+(inSeoul(code)?' · 서울':'')+'</span><b>'+code+'</b></div><div class="inviteTools"><button class="mini" id="showQR">입장 QR</button><button class="blue" id="copyClass">초대 링크 복사</button></div></div>'+
      '<input id="schoolLink" hidden readonly aria-label="수업 초대 링크">'+
      '<div class="row toolbar"><strong id="classTotal"></strong><button id="mixTeams" class="blue" disabled>'+glyph('shuffle',18)+'조 섞기</button><button id="allStart" class="gold" disabled>'+glyph('play',16)+'전체 시작</button></div>'+
      '<div class="row rosterTip"><span>조 카드를 눌러 관전하고, 이름을 눌러 학생을 이동하세요.</span><strong id="leading"></strong></div>':

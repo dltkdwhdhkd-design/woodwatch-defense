@@ -4,16 +4,19 @@ import {empty,hero,control,command,advance,DAY_ONE} from './public/sim.js'
 import {arenaRequest} from './arena.js'
 import {newBank} from './public/economy.js'
 import {studentId,studentRoom,rearrange} from './roster.js'
-import {polar,dist} from './public/world.js'
+import {polar,dist,sites,templates} from './public/world.js'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-const generate=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>alphabet[x%alphabet.length]).join('')
-const expiry=1000*60*30, classTTL=1000*60*60*3
+export const generate=(seoul=false)=>Array.from(crypto.getRandomValues(new Uint8Array(6)),(x,i)=>{
+ const chars=i?alphabet:seoul?'S':alphabet.replace('S','')
+ return chars[x%chars.length]
+}).join('')
+export const expiry=1000*60*30, classTTL=1000*60*60*3
 const groupKey=(code,i)=>code+':'+String(i).padStart(2,'0')
-const absent={error:'방이 없거나 만료됐어요. 코드를 확인하세요.',gone:true}
-const denied={error:'이 수업방을 만든 교사만 관리할 수 있어요.'}
-const finished=m=>m.phase==='won'||m.phase==='lost'
-const activePlayers=(m,now)=>m.players.filter(p=>now-p.seen<25000)
-function expose(m,code,token,version,now){
+export const absent={error:'방이 없거나 만료됐어요. 코드를 확인하세요.',gone:true}
+export const denied={error:'이 수업방을 만든 교사만 관리할 수 있어요.'}
+export const finished=m=>m.phase==='won'||m.phase==='lost'
+export const activePlayers=(m,now)=>m.players.filter(p=>now-p.seen<25000)
+export function expose(m,code,token,version,now){
  const self=m.players.find(p=>p.token===token)
  if(!self)return {error:'연결이 만료됐어요. 다시 참가하세요.',gone:true}
  const {inbox,...state}=m
@@ -81,11 +84,15 @@ async function overview(db,code,now,admin){
      const ended={...m,players:[],phase:'lost',forfeit:true}
      if(await writeRow(db,row.code,row.version,ended,now))Object.assign(m,ended)
    }
-   const item={id:m.team,count:live.length,phase:m.phase}
-   if(admin)Object.assign(item,{names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??30,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
-   out.push(item)
+   out.push(teamCard(m,now,admin))
  }
  return out
+}
+export function teamCard(m,now,admin){
+   const live=activePlayers(m,now)
+   const item={id:m.team,count:live.length,phase:m.phase}
+   if(admin)Object.assign(item,{names:live.map(p=>p.name),forfeit:m.forfeit,time:m.survived||0,gold:m.bank?.gold??30,members:live.map(p=>({id:studentId(p),name:p.name,seat:p.id})),day:m.day,kills:m.kills,hp:m.build[0].hp,max:m.build[0].max,level:m.build[0].lv})
+   return item
 }
 async function classRequest(db,data,code,token,now,meta,touched){
  if(now-touched>=classTTL)return absent
@@ -128,6 +135,12 @@ async function classRequest(db,data,code,token,now,meta,touched){
  return {code,classroom:await overview(db,code,now,admin)}
 }
 // Preserve existing casual matches when a player refreshes after the update.
+function extendMap(m){
+ if(m.build.length<sites.length){
+   const defaults=templates()
+   m.build.push(...defaults.slice(m.build.length))
+ }
+}
 function migrate(m){
  if(m.pieces)return
  m.pieces=[];m.nextId=1000
@@ -151,7 +164,11 @@ async function watchTeam(db,code,team,token,now){
  const meta=JSON.parse(row.meta)
  if(!meta.directory||meta.teacher!==token)return denied
  if(!row.data||team>meta.count)return absent
+ return watchView(row,team,now)
+}
+export function watchView(row,team,now){
  const game=JSON.parse(row.data)
+ extendMap(game)
  const {phase,day,clock,survived,left,count,total,round,kills,build,pieces,enemies,effects,stock,forfeit}=game
  const players=game.players.map(p=>{
    const {id,name,x,y,hp,weapon,face,aimX,aimY,strike,hit,revive,kills,builds,gathered}=p
@@ -179,6 +196,7 @@ export async function request(db,data,now=Date.now(),hops=0){
    const row=await loadRow(db,key)
    if(!row)return absent
    const m=JSON.parse(row.data)
+   if(!m.directory)extendMap(m)
    if(m.directory)return classRequest(db,data,code,token,now,m,row.touched)
    if(!['join','leave','sync'].includes(op)||now-row.touched>(m.team?classTTL:expiry))return absent
    migrate(m);m.bank??=newBank()

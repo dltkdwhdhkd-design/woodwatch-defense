@@ -1,3 +1,4 @@
+import {edgeX,edgeY,entry,enemySpeed} from './world.js'
 import {cap,SPEED,dist,anchor,boxDistance} from './world.js'
 
 // Keep a lane for explicit inputs even if two state requests are still travelling.
@@ -32,11 +33,12 @@ export function trackMotion(m,prev,now){
  for(const e of m.enemies){
    if(e.cd>0||dist(e,anchor)<=27||m.players.some(p=>p.hp&&dist(p,e)<=18))continue
    if(m.pieces.some(s=>Math.abs(s.x-e.x)<49&&Math.abs(s.y-e.y)<49&&boxDistance(s,e)<=(e.type===3?16:11)))continue
-   speed(e,enemies.get(e.id),[34,44,25,22][e.type]+m.day*1.8)
+   speed(e,enemies.get(e.id),enemySpeed(e,m.day))
  }
 }
 export function screenPoint(p,age){
  if(!p.vx&&!p.vy)return p
  const actor=p.weapon!=null,dt=cap(age,0,actor ? .14 : .22)
- return {x:cap(p.x+p.vx*dt,actor?-375:-382,actor?375:382),y:cap(p.y+p.vy*dt,actor?-276:-292,actor?276:292)}
+ const w=actor?edgeX:entry(1),h=actor?edgeY:entry(0)
+ return {x:cap(p.x+p.vx*dt,-w,w),y:cap(p.y+p.vy*dt,-h,h)}
 }

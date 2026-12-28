@@ -74,13 +74,32 @@ test('a prepared team can survive all five nights, then restart',()=>{
  command(m,m.players[0],{cmd:'start',seq:1})
  for(let p of m.players){
    p.weapon=1
-   if(p.id===0)command(m,p,{cmd:'improve',site:0,seq:2})
-   if(p.id===1)command(m,p,{cmd:'place',kind:'tower',x:[-60,60,5][p.id],y:[45,45,-64][p.id],seq:2})
  }
- assert.equal(m.pieces.length,1);assert.equal(m.build[0].lv,2)
+ const leader=m.players[0]
+ const send=(cmd,body)=>command(m,leader,{cmd,seq:leader.ack+1,...body})
+ const place=(kind,variant,x,y,side=0)=>send('place',{kind,variant,x,y,side})
+ place('tower',1,56,45)
+ place('tower',2,0,-54)
+ place('wall',2,0,-90)
+ place('wall',1,92,0,1)
+ assert.equal(m.pieces.length,4)
  advance(m,42.2);assert.equal(m.phase,'night')
  for(let i=1;i<=5;i++){
-   if(i>1)command(m,m.players[0],{cmd:'dusk',seq:m.players[0].ack+1})
+   if(i>1){
+     // Each of the four players makes one supply trip between waves.
+     for(const p of m.players){
+       const site=37+p.id,{x,y}=p
+       Object.assign(p,{x:sites[site].x,y:sites[site].y})
+       command(m,p,{cmd:'take',site,seq:p.ack+1})
+       Object.assign(p,{x,y})
+       command(m,p,{cmd:'store',site:0,seq:p.ack+1})
+     }
+     if(m.build[0].lv<4)send('improve',{site:0})
+     if(i>=3)place('tower',i===3?1:2,...[[-64,10],[32,-48],[0,68]][i-3])
+     if(i===4)place('wall',2,0,90)
+     if(i===5)place('wall',1,-90,0,1)
+     send('dusk',{})
+   }
    assert.equal(m.phase,'night')
    for(let j=0;j<900&&m.phase==='night';j++){
      for(const p of m.players){
@@ -131,7 +150,7 @@ test('free placement, rotation, collision, validation and replay resistance',()=
  assert.equal(buildError(m,next),'')
  const corner=placement(m,'wall',1,44,-49)
  assert.equal(buildError(m,corner),'')
- for(const [x,y,side] of [[19,-82,0],[35,-75,1],[0,0,0],[380,33,0],[38,10.5,0],[-147,-10,0],[null,10,0],[190,53,4]]){
+ for(const [x,y,side] of [[19,-82,0],[35,-75,1],[0,0,0],[755,33,0],[38,10.5,0],[-147,-10,0],[null,10,0],[190,53,4]]){
    command(m,p,{...place,seq:p.ack+1,x,y,side})
  }
  assert.equal(m.pieces.length,1)
@@ -481,7 +500,7 @@ test('team signals use server time, expire, and stay isolated across classes and
  const ping=(seq,x)=>({seq,cmd:'ping',x,y:99})
  await call(1,'sync',1,{actions:[ping(1,-999),ping(2,55),ping(3,'a')]},200)
  const read=async(i,op,t,now)=>(await call(i,op,t,{},now)).state
- assert.equal((await read(0,'watch',1,300)).pings[0].x,-375)
+ assert.equal((await read(0,'watch',1,300)).pings[0].x,-750)
  assert.equal((await read(2,'sync',1,300)).pings.length,1)
  assert.equal((await read(3,'sync',2,300)).pings.length,0)
  assert.equal((await read(2,'sync',1,6600)).pings.length,0)
@@ -566,4 +585,81 @@ test('48 student classroom can send simultaneous night commands and view isolate
    assert.deepEqual(state.stock,[28,16,3])
    assert(state.players.every(p=>p.strike&&!p.bag))
  }
+})
+
+import {edgeX,edgeY,model,refund,towerRange,slowFactor} from './public/world.js'
+test('expanded bounds cover four times the area, including gathering and building in distant sectors',()=>{
+ const m=newPractice('정찰'),p=m.players[0]
+ assert.equal(edgeX*edgeY,4*375*276)
+ assert.equal(sites.filter(s=>s.outer).length,64)
+ for(const x of [-1,1])for(const y of [-1,1]){
+   walk(p,x,y,30)
+   assert.equal(p.x,x*750);assert.equal(p.y,y*552)
+   assert.equal(buildError(m,{x:x*660,y:y*336,kind:'tower',side:0,variant:2}),'')
+ }
+ const index=sites.findIndex(s=>s.outer&&s.item===3)
+ p.x=sites[index].x;p.y=sites[index].y
+ command(m,p,{cmd:'take',site:index,seq:2})
+ assert.deepEqual(p.bag,[7,6,5])
+ command(m,p,{cmd:'dusk',seq:3})
+ advance(m,1)
+ assert(m.enemies.some(e=>Math.abs(e.y)>500))
+})
+test('server rejects invalid blueprints and prices all variants including upgrades and removal',()=>{
+ for(const kind of ['wall','tower'])for(const variant of [0,1,2]){
+   const m=newPractice('건축'),p=m.players[0]
+   const send=(cmd,body)=>command(m,p,{cmd,...body,seq:p.ack+1})
+   const plan={kind,side:0,x:0,y:80}
+   for(const bad of [-1,3,'1',null,1.2])send('place',{...plan,variant:bad})
+   assert.equal(m.pieces.length,0)
+   m.stock=[100,100,100]
+   send('place',{...plan,variant})
+   const b=m.pieces[0]
+   assert.deepEqual(m.stock,model(b).cost.map(n=>100-n))
+   assert.equal(b.hp,model(b).hp)
+   p.x=b.x;p.y=b.y
+   send('improve',{site:b.id})
+   assert.equal(b.hp,model(b).hp+model(b).gain)
+   if(kind==='tower')assert.equal(towerRange(b),model(b).range+12)
+   assert.deepEqual(refund(b),m.stock.map(n=>100-n))
+   send('remove',{site:b.id})
+   assert.deepEqual(m.stock,[100,100,100])
+ }
+})
+const dummy=(id,x,y,hp=100)=>({id,x,y,type:1,hp,max:hp,cd:0,frost:0})
+test('stone absorbs each impact, thorns retaliate exactly once and award gold',()=>{
+ for(let variant=0;variant<3;variant++){
+   const m=newPractice('방어'),p=m.players[0]
+   command(m,p,{cmd:'place',seq:2,kind:'wall',side:0,variant,x:0,y:80})
+   command(m,p,{cmd:'dusk',seq:3})
+   m.enemies=[dummy(30,0,94,14)]
+   advance(m,.1)
+   const w=m.pieces[0]
+   assert.equal(w.max-w.hp,variant===1?9:14)
+   assert.equal(m.kills,+(variant===2))
+   assert.equal(m.bank.gold,variant===2?32:30)
+ }
+})
+test('frost and fire share splash area, expire and serialize to players and spectators',()=>{
+ const m=newPractice('궁수'),p=m.players[0]
+ for(const variant of [1,2])command(m,p,{cmd:'place',seq:variant+1,kind:'tower',x:variant===1?-28:28,y:65,variant})
+ command(m,p,{cmd:'dusk',seq:4})
+ m.enemies=[dummy(30,0,127),dummy(31,0,147),dummy(32,0,210)]
+ advance(m,.05)
+ const [a,b,c]=m.enemies
+ assert.equal(slowFactor(b),.55)
+ assert.equal(slowFactor({...b,type:3}),.78)
+ assert.equal(b.hp,100)
+ assert.equal(c.burnTicks,undefined)
+ assert.equal(slowFactor(c),1)
+ const copy=unpackReply(JSON.parse(JSON.stringify(packReply({state:m})))).state
+ assert.deepEqual(copy.pieces.map(s=>s.variant),[1,2])
+ assert(copy.enemies.slice(0,2).every(e=>e.frost&&e.burnTicks))
+ assert(copy.effects.some(e=>e.type==='ice')&&copy.effects.some(e=>e.type==='fire'))
+ m.pieces=[]
+ advance(m,2.1)
+ assert.equal(slowFactor(b),1)
+ assert.equal(b.burnTicks,0)
+ assert.equal(b.hp,80)
+ assert.equal(a.hp,56)
 })

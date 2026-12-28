@@ -1,3 +1,5 @@
 dist/
 *.sqlite*
 node_modules/
+
+seoul/supabase/.temp/

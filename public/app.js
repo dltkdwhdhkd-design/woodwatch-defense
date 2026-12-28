@@ -1,12 +1,13 @@
+import {edgeX,edgeY} from './world.js'
 import {tactics} from './tactics.js'
 import {cadence,trackMotion} from './motion.js'
-import {gameURL,post} from './network.js'
+import {gameURL,post,inSeoul} from './network.js'
 import {newPractice,command,advance,look,attacks} from './sim.js'
 import {duration} from './economy.js'
 import {showArena} from './arena-ui.js'
 import {classroomUI} from './classroom.js'
 import {draw,coords,spot,glyph,symbol} from './art.js'
-import {sites,colors,items,weapons,bagSize,near,dist,nightly,sides,options,templates,cap,walk,siteAt,price,title,refund,buildError,placement,enough,polar,within} from './world.js'
+import {sites,colors,items,weapons,bagSize,near,dist,nightly,sides,options,templates,cap,walk,siteAt,model,defenses,title,refund,buildError,placement,enough,polar,within} from './world.js'
 const $=id=>document.getElementById(id)
 const group='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-2a4 4 0 014-4h6a4 4 0 014 4v2M16 4a4 4 0 010 8m2 2a5 5 0 014 5v1"/></svg>'
 const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -19,8 +20,8 @@ const demo={clock:0,phase:'lobby',enemies:[],effects:[],build:templates(),player
 // The title illustration is an example layout, independent of playable rooms.
 demo.pieces=[]
 for(let side=0;side<4;side++){
- for(let j=-1;j<=1;j++)demo.pieces.push({kind:'wall',lv:1,side:side%2,...polar(side,j*60,90)})
- demo.pieces.push({kind:'tower',lv:1,side:0,...polar(side,53,56)})
+ for(let j=-1;j<=1;j++)demo.pieces.push({kind:'wall',variant:j===0?2:side%2,lv:1,side:side%2,...polar(side,j*60,90)})
+ demo.pieces.push({kind:'tower',variant:[1,0,2,0][side],lv:1,side:0,...polar(side,53,56)})
 }
 demo.build[0].lv=2
 let m=null,me=null,room='',token='',seq=0,pending=[],busy=false,lastUpdate=0,lastVersion=0,was=0,goal=null,focus=-1
@@ -61,7 +62,9 @@ function guide(){
  panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>기지를 가장 오래 지킨 조</strong>가 승리합니다. 일반 방은 다섯 밤을 막으면 승리합니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
  '<h3>낮 · 채집과 건설</h3><p>첫날 낮은 42초, 그다음부터는 36초예요. 시간이 다 되면 자동으로 밤이 시작됩니다.</p><p>WASD나 방향키로 움직이세요. 이동할 곳을 클릭하거나 화면의 조이스틱을 사용해도 됩니다.</p><p>통나무, 바위, 수정, 상자를 누르거나 가까이 가서 <strong>E</strong>로 채집하세요. 배낭은 18개까지 담습니다. 중앙 성에 가져와 보관해야 모두 쓸 수 있어요.</p>'+
  '<h3>전술 지도 · M</h3><p>전술 지도에서 자원, 대원, 몬스터와 화살탑 사거리를 확인하세요. 흰 테두리가 나, 노란 화살표가 습격 방향입니다. 지도를 누르면 같은 조 대원에게 6초간 지원 신호가 보입니다.</p>'+
- '<h3>자유 건설</h3><p><strong>4 방벽 · 5 화살탑</strong>을 고르고 빈 땅에 설치하세요. 초록은 설치 가능, 빨강은 불가입니다. 방벽은 R로 돌리고 끝을 맞춰 이을 수 있어요. 화살탑의 점선은 사거리입니다. PC는 클릭, 터치는 위치를 고른 뒤 설치를 누르세요. Esc 또는 우클릭으로 마칩니다.</p>'+
+ '<h3>자유 건설</h3><p><strong>4 방벽 · 5 화살탑</strong>을 고르고 카드나 Q로 종류를 바꾸세요. 빈 땅을 골라 설치하세요. 초록은 설치 가능, 빨강은 불가입니다. 방벽은 R로 돌리고 끝을 맞춰 이을 수 있어요. 화살탑의 점선은 사거리입니다. PC는 클릭, 터치는 위치를 고른 뒤 설치를 누르세요. Esc 또는 우클릭으로 마칩니다.</p>'+
+ '<p>나무벽은 저렴하고 돌벽은 타격마다 피해를 줄여요. 가시나무벽은 적이 때릴 때 반격합니다. 화살탑은 사거리가 길고 빠릅니다. 서리 화살탑은 2초간 주변 적을 45% 느리게 하고, 불화살탑은 2초 동안 네 번 피해를 줍니다. 입구에서 적을 모아 두 효과를 겹쳐 보세요.</p>'+
+ '<p>성에서 먼 외곽에는 더 많은 자원이 있어요. M으로 지도를 확인하고, 밤이 오기 전에 성으로 돌아오세요.</p>'+
  '<p>시설 가까이에서 E, R, F 또는 동작 버튼을 사용하세요. 낮에 철거하면 남은 체력 비율에 따라 자재를 돌려받아요. 기지 강화는 최대 체력과 아군 공격력을 높입니다.</p>'+
  '<h3>수업으로 참여하기</h3><p>교사가 수업방을 만들고 코드를 공유합니다. 학생은 코드로 참가한 뒤 자기 조를 선택하세요. 각 조가 함께 쓸 자재와 기지는 조마다 따로 관리됩니다. 게임은 교사가 시작합니다. 교사는 관리 화면에서 조 카드를 눌러 실시간으로 관전할 수 있어요.</p>'+
  '<h3>금화와 조별 생존전</h3><p>수업방에서는 30금화로 시작해요. 채집하면 1금화, 상자는 5금화, 몬스터 처치 시 등급에 따라 1~10금화, 밤을 버티면 8금화를 받아요. 왼쪽 금화 버튼이나 G로 교역소를 열고 물자 판매, 구매, 다른 조에 몬스터 파견, 순위 확인을 할 수 있어요. 파견된 적은 노란 별로 표시됩니다.</p>'+
@@ -125,7 +128,7 @@ function beginGame(code,id){
  rtt=lastMeter=rejected=0;lastSend=0;lastUpdate=performance.now()
  nextStrike=0;localStrike=null;epoch++;room=code;team=id;lastVersion=0;lastStamp=-1;packet=0;flights=0;pending=[];seq=0;was=0;connected=true
  m=me=localHero=null;resetInput();needSync=false;point=cursor=remembered=null;buildMode='';focus=-1;rotation=0
- modal.close();modal.dataset.lock='';$('construction').hidden=true
+ modal.close();modal.dataset.lock='';$('variants').hidden=$('construction').hidden=true
  document.body.className='';$('menu').hidden=true
  for(const el of ['hud','room','help'])$(el).hidden=false
  $('room').innerHTML=room?group+(team?team+'조':room):glyph('pause',17)+'연습'
@@ -162,7 +165,7 @@ function leave(notify=true){
  if(notify&&room)post({op:'leave',token,code:room,team}).catch(()=>{})
  if(room){local('woodKey'+room,'');local('woodTeam'+room,'')}
  epoch++;m=me=localHero=null;room='';team=0;flights=0;resetInput();pending=[];busy=false;buildMode='';point=cursor=remembered=null
- modal.close();$('construction').hidden=true;history.replaceState({},'',gameURL());toast('')
+ modal.close();$('variants').hidden=$('construction').hidden=true;history.replaceState({},'',gameURL());toast('')
  document.body.className='home';$('menu').hidden=false;showCode(false)
  $('hud').hidden=$('room').hidden=$('help').hidden=true
 }
@@ -268,8 +271,8 @@ function accept(r,sent,requestId){
  if(localHero&&sent){
    // Keep newer local inputs even when an earlier packet comes back.
    if(r.received===requestId&&dist(me,sent.track)>14){
-     localHero.x=cap(localHero.x+me.x-sent.track.x,-375,375)
-     localHero.y=cap(localHero.y+me.y-sent.track.y,-276,276)
+     localHero.x=cap(localHero.x+me.x-sent.track.x,-edgeX,edgeX)
+     localHero.y=cap(localHero.y+me.y-sent.track.y,-edgeY,edgeY)
    }
    me.x=localHero.x;me.y=localHero.y
    me.face=localHero.face;me.aimX=localHero.aimX;me.aimY=localHero.aimY
@@ -298,7 +301,8 @@ async function sync(force=false){
  const now=performance.now()
  if(force)needSync=true
  const active=m.phase==='night'||me.moving||goal||pending.length
- const [gap,limit]=cadence(rtt,active,m.phase,needSync,connected)
+ let [gap,limit]=cadence(rtt,active,m.phase,needSync,connected)
+ if(inSeoul(room)&&!needSync)gap=Math.max(gap,active?155:300)
  if(flights>=limit||now-lastSend<gap)return
  if(now-lastUpdate>5000&&connected){connected=false;toast('서버에 다시 연결하는 중…')}
  let activeEpoch=epoch
@@ -326,7 +330,7 @@ function showConnection(now){
  const warning=!connected||now-lastUpdate>3200
  const icon=$('connection')
  icon.className=warning?'offline':rtt>550?'late':''
- const text=warning?'재연결 중':rtt?Math.round(rtt)+' ms':'연결 중'
+ const text=warning?'재연결 중':rtt?(inSeoul(room)?'서울 ':'')+Math.round(rtt)+' ms':'연결 중'
  if(icon.textContent!==text)icon.textContent=text
 }
 function html(id,text){if($(id).cached!==text){$(id).innerHTML=text;$(id).cached=text}}
@@ -352,7 +356,7 @@ function render(){
  html('clock',lobby?group+(team?team+'조 대기실':'대기실')+' <b>'+party+' / 4</b>':'<b>'+m.day+'일차</b>'+(day?'낮 <em>'+Math.ceil(m.left)+'초</em>':night?'밤 <em>적 '+remain()+'</em>':'종료')+(team?' <small>'+duration(m.survived||0)+'</small>':''))
  $('clock').classList.toggle('lastSeconds',warning)
  html('crew',m.players.map(p=>'<div class="member" style="color:'+colors[p.id]+'"><i style="background:currentColor"></i>'+safe(p.name)+(p.id===m.host?' ♛':'')+(p.online?'':' · 접속 끊김')+'</div>').join(''))
- if(buildMode)html('mission',buildMode==='wall'?'방벽 · 빈 땅 선택 · R 회전':'화살탑 · 빈 땅 선택 · 점선은 사거리')
+ if(buildMode)html('mission',buildMode==='wall'?'방벽 · Q 종류 변경 · R 회전':'화살탑 · Q 종류 변경 · 점선은 사거리')
  else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'선생님의 시작 신호를 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'4 방벽 · 5 화살탑')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
  $('phase').hidden=!host()||!(lobby||day)
  $('phase').classList.toggle('skip',day);html('phase',lobby?symbol('swords',26)+'첫날 시작':'밤 시작')
@@ -382,7 +386,7 @@ function use(j){
  if(!a){if(j===0)toast(m.phase==='lobby'?'게임 시작 후 채집할 수 있어요':'물자나 시설 가까이 이동하세요');return}
  if(a.cmd==='remove'){
    const s=siteAt(m,id)
-   panel(title[s.kind]+'을 철거할까요?','<p>현재 체력에 비례해 창고로 돌아오는 자재</p><div class="nums">'+(costIcons(refund(s),[999,999,999])||'없음')+'</div><div class="actions"><button id="keep" class="plain">취소</button><button id="remove" class="gold">철거</button></div>')
+   panel(model(s).name+' 철거','<p>현재 체력에 비례해 창고로 돌아오는 자재</p><div class="nums">'+(costIcons(refund(s),[999,999,999])||'없음')+'</div><div class="actions"><button id="keep" class="plain">취소</button><button id="remove" class="gold">철거</button></div>')
    $('keep').onclick=()=>modal.close();$('remove').onclick=()=>{modal.close();act('remove',{site:id})}
  }else act(a.cmd,{site:id})
 }
@@ -398,12 +402,22 @@ function switchWeapon(i){
 }
 artwork.forEach((w,i)=>$('w'+i).onclick=()=>switchWeapon(i))
 $('strike').innerHTML=symbol('swords',42)
+const blueprints={wall:0,tower:0}
+function changeVariant(i){
+ blueprints[buildMode]=i
+ sound(450+i*65)
+ blueprint()
+}
+$('variants').onclick=e=>{
+ const button=e.target.closest('button')
+ if(button&&buildMode)changeVariant(+button.dataset.variant)
+}
 function setMode(kind){
  if(!m||me.revive&&kind)return
  if(kind&&m.phase==='lobby'){toast('게임이 시작되면 건설할 수 있어요');return}
  buildMode=kind===buildMode?'':kind
  goal=remembered=point=cursor=pointerAim=dragAim=null
- $('construction').hidden=!buildMode;$('rotate').hidden=buildMode!=='wall'
+ $('variants').hidden=$('construction').hidden=!buildMode;$('rotate').hidden=buildMode!=='wall'
  document.body.classList.toggle('building',!!buildMode)
  render()
 }
@@ -411,16 +425,28 @@ function blueprint(){
  const queued=pending.filter(a=>a.cmd==='place')
  if(!buildMode)return queued.length?{queued}:null
  const stock=[...m.stock]
- for(const s of queued)price[s.kind].forEach((n,k)=>stock[k]-=n)
+ for(const s of queued)model(s).cost.forEach((n,k)=>stock[k]-=n)
  const world=queued.length?{...m,pieces:m.pieces.concat(queued)}:m
  if(cursor&&!touchBuild)point=coords(cursor.x,cursor.y)
- const candidate=point?placement(world,buildMode,rotation,point.x,point.y):null
+ const variant=blueprints[buildMode],choice=defenses[buildMode][variant]
+ const key=buildMode+stock
+ if($('variants').dataset.key!==key){
+   $('variants').dataset.key=key
+   $('variants').innerHTML=defenses[buildMode].map((v,i)=>
+     '<button data-variant="'+i+'"><strong>'+symbol(buildMode+i,30)+v.name+'</strong><span>'+v.tip+'</span><span class="buildNums">'+costIcons(v.cost,stock)+'</span></button>'
+   ).join('')
+ }
+ if($('variants').dataset.selected!==key+variant){
+   $('variants').dataset.selected=key+variant
+   for(const [i,btn] of Array.from($('variants').children).entries())btn.setAttribute('aria-pressed',String(i===variant))
+ }
+ const candidate=point?placement(world,buildMode,rotation,point.x,point.y,variant):null
  const reason=candidate?buildError(world,candidate):'위치를 선택하세요'
- const error=enough(stock,price[buildMode])?reason:'창고 물자 부족'
+ const error=enough(stock,choice.cost)?reason:'창고 물자 부족'
  const hint=error||(touchBuild?'설치를 누르세요':'클릭하여 설치')
- if($('buildCost').dataset.msg!==hint+buildMode+stock){
-   $('buildCost').dataset.msg=hint+buildMode+stock
-   $('buildCost').innerHTML='<span class="hint '+(error&&candidate?'warn':'')+'">'+hint+'</span><span class="buildNums">'+costIcons(price[buildMode],stock)+'</span>'
+ if($('buildCost').dataset.msg!==hint+choice.name+stock){
+   $('buildCost').dataset.msg=hint+choice.name+stock
+   $('buildCost').innerHTML='<b>'+choice.name+'</b><span class="hint '+(error&&candidate?'warn':'')+'">'+hint+'</span>'
  }
  $('install').hidden=!touchBuild
  $('install').disabled=!!error
@@ -446,6 +472,7 @@ window.addEventListener('keydown',e=>{
  if(k==='Digit4'||k==='Digit5'){setMode(k==='Digit4'?'wall':'tower');return}
  if(buildMode){
    if(k==='Escape'){setMode('');return}
+   if(k==='KeyQ'){changeVariant((blueprints[buildMode]+1)%3);return}
    if(k==='KeyR'){if(buildMode==='wall')rotate();return}
    if(k==='Space'||k==='KeyE'){install();return}
  }
@@ -481,7 +508,7 @@ field.onpointerdown=e=>{
  pointerAim=null
  if(idx>=0){
    goal={...siteAt(m,idx),site:idx}
- }else goal={x:cap(loc.x,-375,375),y:cap(loc.y,-276,276)}
+ }else goal={x:cap(loc.x,-edgeX,edgeX),y:cap(loc.y,-edgeY,edgeY)}
  sync(true)
 }
 field.onpointermove=e=>{

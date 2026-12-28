@@ -1,10 +1,10 @@
-import {colors,cap,nightly,sides,sites,polar,items} from './world.js'
+import {colors,cap,nightly,sides,sites,polar,items,towerRange,terrainWidth,terrainHeight,entry} from './world.js'
 import {symbol} from './art.js'
 
-const W=840,H=630
+const W=1680,H=1260
 const terrain=new Image()
-terrain.src='terrain.webp'
-const markers=['wood','rock','gem','chest','wallBuild','towerBuild','crest'].map(key=>{
+terrain.src='terrain.webp?v=11'
+const markers=['wood','rock','gem','chest','wallBuild','towerBuild','crest','tower1','tower2'].map(key=>{
  const icon=document.createElement('span')
  icon.innerHTML=symbol(key,18)
  return icon.firstChild
@@ -12,9 +12,9 @@ const markers=['wood','rock','gem','chest','wallBuild','towerBuild','crest'].map
 function chart(canvas,m,me,t,full){
  const g=canvas.getContext('2d')
  g.save();g.scale(canvas.width/W,canvas.height/H);g.translate(W/2,H/2)
- g.fillStyle='#1a3440';g.fillRect(-420,-315,W,H)
- if(terrain.naturalWidth)g.drawImage(terrain,180,165,W,H,-420,-315,W,H)
- g.fillStyle=full?'#0a263a82':'#0a233cac';g.fillRect(-420,-315,W,H)
+ g.fillStyle='#1a3440';g.fillRect(-W/2,-H/2,W,H)
+ if(terrain.naturalWidth)g.drawImage(terrain,(terrainWidth-W)/2,(terrainHeight-H)/2,W,H,-W/2,-H/2,W,H)
+ g.fillStyle=full?'#0a263a82':'#0a233cac';g.fillRect(-W/2,-H/2,W,H)
  const circle=(x,y,r,color,fill=false,line=3)=>{
    g.beginPath();g.arc(x,y,r,0,2*Math.PI)
    if(fill){g.fillStyle=color;g.fill()}
@@ -26,21 +26,21 @@ function chart(canvas,m,me,t,full){
  }
  if(full){
    g.strokeStyle='#ddf5c027';g.lineWidth=1.5
-   for(let i=-3;i<=3;i++)g.strokeRect(i*100-50,-310,100,620)
-   for(let i=-2;i<=2;i++)g.strokeRect(-410,i*100-50,820,100)
+   for(let i=-3;i<=3;i++)g.strokeRect(i*200-100,-620,200,1240)
+   for(let i=-2;i<=2;i++)g.strokeRect(-820,i*200-100,1640,200)
    g.imageSmoothingEnabled=false
    sites.forEach((s,i)=>{
      if(i&&m.build[i].ready<=m.clock){
-       circle(s.x,s.y,18,'#0c202bac',true)
-       icon(s.item,s.x,s.y,34)
+       circle(s.x,s.y,29,'#0c202bac',true)
+       icon(s.item,s.x,s.y,53)
      }
    })
  }
  if(m.phase==='day'){
    const wave=nightly[Math.min(m.day-1,4)]
    for(const side of wave){
-     const point=polar(side,0,side%2?386:283)
-     g.save();g.translate(point.x,point.y);g.rotate(side*Math.PI/2)
+     const point=polar(side,0,entry(side))
+     g.save();g.translate(point.x,point.y);g.rotate(side*Math.PI/2);g.scale(1.7,1.7)
      g.lineJoin='round'
      g.strokeStyle=m.left<=6?'#ff704f':'#ffdd6c';g.lineWidth=full?9:15
      for(const y of [-12,12]){
@@ -51,27 +51,27 @@ function chart(canvas,m,me,t,full){
  }
  for(const b of m.pieces){
    if(b.kind==='tower'){
-     if(full)circle(b.x,b.y,124+12*b.lv,'#a6f7ff91',false,2)
-     circle(b.x,b.y,full?16:14,'#122d46',true)
-     if(full)icon(5,b.x,b.y,40)
-     else circle(b.x,b.y,9,'#73e6fc',true)
+     if(full)circle(b.x,b.y,towerRange(b),['#ffe98e91','#a6f7ff91','#ff996b91'][b.variant||0],false,2)
+     circle(b.x,b.y,full?23:19,'#122d46',true)
+     if(full)icon(b.variant?6+b.variant:5,b.x,b.y,52)
+     else circle(b.x,b.y,14,['#ffdf78','#73e6fc','#ff7830'][b.variant||0],true)
    }else{
      const w=b.side?12:60,h=b.side?60:12
      g.fillStyle='#241d32';g.fillRect(b.x-w/2-3,b.y-h/2-3,w+6,h+6)
-     g.fillStyle=b.hp<b.max*.4?'#ff6654':'#f5bd74';g.fillRect(b.x-w/2,b.y-h/2,w,h)
+     g.fillStyle=b.hp<b.max*.4?'#ff6654':['#f5bd74','#d7dce6','#a8d555'][b.variant||0];g.fillRect(b.x-w/2,b.y-h/2,w,h)
    }
  }
  const core=m.build[0]
- circle(0,0,full?23:21,core.hp/core.max<.35?'#ff6243':'#ffe070',true)
- circle(0,0,full?20:14,'#172339',true)
- if(full)icon(6,0,0,38)
+ circle(0,0,full?36:33,core.hp/core.max<.35?'#ff6243':'#ffe070',true)
+ circle(0,0,full?30:23,'#172339',true)
+ if(full)icon(6,0,0,61)
  for(const e of m.enemies){
-   const r=(full?7:12)+(e.type===3?6:0)
+   const r=(full?11:17)+(e.type===3?6:0)
    circle(e.x,e.y,r+3,e.raid?'#ffdb42':'#561832',true)
    circle(e.x,e.y,r,'#ff4d57',true)
  }
  for(const p of m.players){
-   const r=full?11:15
+   const r=full?16:26
    circle(p.x,p.y,r+4,'#08132a',true)
    circle(p.x,p.y,r,p.revive?'#858991':colors[p.id],true)
    if(p.id===me.id)circle(p.x,p.y,r+7,'#ffffff',false,full?3:6)
