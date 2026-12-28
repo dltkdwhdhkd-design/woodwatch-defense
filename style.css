@@ -487,3 +487,56 @@ dialog>.row:first-child>button{width:33px;height:33px;padding:0}
  #watch header .mini,#watchGroup{height:32px}
  #watchStats{font-size:13px}
 }
+
+/* Live overview and expanded tactical map */
+#radar{top:132px;right:20px;flex-direction:column;gap:6px;padding:7px 7px 8px;color:#fff0bf;line-height:1.1;font-size:14px}
+#miniMap{width:160px;height:120px;border-radius:4px;box-shadow:0 0 0 2px #111c30}
+#radar>span,#mapKey,#mapKey span{display:flex;align-items:center;gap:6px}
+#radar>span{width:100%;justify-content:center}
+#radar kbd{font:12px Pixel,sans-serif;display:inline-block;color:#ccdafa;padding:1px 4px;border-radius:4px;background:#33496d}
+#connection{font-weight:400;color:#85edc7;font-size:12px;margin-left:auto}
+#connection.late{color:#ffda7e}
+#connection.offline{color:#ff9076}
+#radar.signal{box-shadow:inset 0 0 0 2px #ffdf70,0 0 15px #ffcc5270}
+#stock.danger,#clock.lastSeconds{box-shadow:inset 0 0 0 2px #f77851,0 0 14px #eb603847}
+#stock.danger strong{color:#ff9d88}
+#modal:has(#mapBoard){width:fit-content;max-width:96vw;padding:22px 25px;overflow:auto}
+#modal:has(#mapBoard)>.row{margin-bottom:6px}
+#mapBoard{cursor:crosshair;width:min(650px,84vw,calc((92dvh - 206px) * 1.333));min-width:min(285px,82vw);height:auto;border-radius:7px;outline:2px solid #111e33;touch-action:manipulation}
+#mapLine{color:#ffdc74;margin:6px auto 9px;font-size:15px;text-align:center}
+#mapKey{margin:11px 0 6px;justify-content:space-around;font-size:14px;flex-wrap:wrap}
+#mapKey i{width:10px;height:10px;border-radius:50%;background:#ff5057;box-shadow:0 0 0 2px #531827}
+.mapNote{color:#c5d8ee;font-size:14px;text-align:center;max-width:0;min-width:100%;line-height:1.5}
+@media(min-width:720px) and (max-width:990px),(max-height:655px){
+ #miniMap{width:130px;height:98px}
+ #radar{right:12px;font-size:13px}
+ #radar kbd{display:none}
+}
+@media(max-width:719px),(max-height:530px){
+ #radar{top:94px;right:9px;padding:9px 10px;font-size:13px;min-height:36px}
+ #miniMap,#radar kbd{display:none}
+ #market[hidden]~#radar{top:143px;right:auto;left:8px}
+ #market:not([hidden])~#phase.skip{top:181px}
+ #modal:has(#mapBoard){padding:18px}
+ #mapKey{font-size:12px;gap:3px}
+ #mapKey span{gap:2px}
+ #mapKey img{width:18px;height:18px}
+ .mapNote{font-size:13px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #radar,#market[hidden]~#radar{left:auto;top:103px;right:8px}
+ #market:not([hidden])~#phase.skip{top:61px;right:8px}
+ #modal:has(#mapBoard){max-height:96dvh}
+ #mapBoard{min-width:min(240px,80vw)}
+}
+.inviteTools{display:flex;align-items:center;gap:8px}
+.inviteQR{text-align:center}
+.inviteQR>svg{display:block;width:min(100%,55dvh);margin:auto;shape-rendering:crispEdges;border-radius:5px}
+.inviteQR strong{display:block;font-size:30px;letter-spacing:4px;user-select:all;margin:8px auto}
+@media(max-width:500px){
+ .classCode{flex-wrap:wrap;align-items:center}
+ .classCode span,.classCode b{display:inline-block;font-size:15px}
+ .classCode b{font-size:19px}
+ .inviteTools{width:100%}
+ .inviteTools button{flex:1}
+}

@@ -1,3 +1,5 @@
+import {tactics} from './tactics.js'
+import {cadence,trackMotion} from './motion.js'
 import {gameURL,post} from './network.js'
 import {newPractice,command,advance,look,attacks} from './sim.js'
 import {duration} from './economy.js'
@@ -23,6 +25,7 @@ for(let side=0;side<4;side++){
 demo.build[0].lv=2
 let m=null,me=null,room='',token='',seq=0,pending=[],busy=false,lastUpdate=0,lastVersion=0,was=0,goal=null,focus=-1
 let team=0,packet=0,lastStamp=-1,flights=0,localHero=null,buildMode='',rotation=0,cursor=null,point=null,touchBuild=false,needSync=false
+let rtt=0,lastMeter=0,rejected=0
 let remembered=null
 let pointerAim=null,dragAim=null,localStrike=null,nextStrike=0
 let selection=[],keys=new Set(),joy={x:0,y:0},epoch=0,connected=true,activeCode=false,muted=false,ctx,toastID
@@ -52,10 +55,12 @@ function panel(title,html,lock=false){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+const mapUI=tactics({panel,modal,game:()=>({m,me}),send:act,toast})
 modal.oncancel=e=>{if(modal.dataset.lock)e.preventDefault()}
 function guide(){
  panel('숲속 전초기지 지키기','<p>수업방에서는 <strong>기지를 가장 오래 지킨 조</strong>가 승리합니다. 일반 방은 다섯 밤을 막으면 승리합니다. 방을 만들고 대원에게 초대 링크나 여섯 자리 코드를 알려 주세요. 도중 합류도 가능합니다.</p>'+
  '<h3>낮 · 채집과 건설</h3><p>첫날 낮은 42초, 그다음부터는 36초예요. 시간이 다 되면 자동으로 밤이 시작됩니다.</p><p>WASD나 방향키로 움직이세요. 이동할 곳을 클릭하거나 화면의 조이스틱을 사용해도 됩니다.</p><p>통나무, 바위, 수정, 상자를 누르거나 가까이 가서 <strong>E</strong>로 채집하세요. 배낭은 18개까지 담습니다. 중앙 성에 가져와 보관해야 모두 쓸 수 있어요.</p>'+
+ '<h3>전술 지도 · M</h3><p>전술 지도에서 자원, 대원, 몬스터와 화살탑 사거리를 확인하세요. 흰 테두리가 나, 노란 화살표가 습격 방향입니다. 지도를 누르면 같은 조 대원에게 6초간 지원 신호가 보입니다.</p>'+
  '<h3>자유 건설</h3><p><strong>4 방벽 · 5 화살탑</strong>을 고르고 빈 땅에 설치하세요. 초록은 설치 가능, 빨강은 불가입니다. 방벽은 R로 돌리고 끝을 맞춰 이을 수 있어요. 화살탑의 점선은 사거리입니다. PC는 클릭, 터치는 위치를 고른 뒤 설치를 누르세요. Esc 또는 우클릭으로 마칩니다.</p>'+
  '<p>시설 가까이에서 E, R, F 또는 동작 버튼을 사용하세요. 낮에 철거하면 남은 체력 비율에 따라 자재를 돌려받아요. 기지 강화는 최대 체력과 아군 공격력을 높입니다.</p>'+
  '<h3>수업으로 참여하기</h3><p>교사가 수업방을 만들고 코드를 공유합니다. 학생은 코드로 참가한 뒤 자기 조를 선택하세요. 각 조가 함께 쓸 자재와 기지는 조마다 따로 관리됩니다. 게임은 교사가 시작합니다. 교사는 관리 화면에서 조 카드를 눌러 실시간으로 관전할 수 있어요.</p>'+
@@ -99,6 +104,7 @@ async function connect(op,id=0,key='',targetCode=''){
  $('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=true
  token=key||(op==='join'&&local('woodKey'+code))||randomKey()
  try{
+   const start=performance.now()
    const r=await post({op,token,name,code,team:id})
    if(r.classroom){$('error').textContent='';school.open(code,token,false,r.classroom);return}
    if(!r.state){
@@ -107,6 +113,7 @@ async function connect(op,id=0,key='',targetCode=''){
      return $('error').textContent
    }
    beginGame(r.code,r.state.team||0)
+   rtt=performance.now()-start
    local('woodKey'+room,token);local('woodName',name);local('woodTeam'+room,''+team)
    history.replaceState({},'',gameURL(room))
    $('error').textContent=''
@@ -115,6 +122,7 @@ async function connect(op,id=0,key='',targetCode=''){
  finally{busy=false;$('solo').disabled=$('teach').disabled=$('create').disabled=$('join').disabled=false}
 }
 function beginGame(code,id){
+ rtt=lastMeter=rejected=0;lastSend=0;lastUpdate=performance.now()
  nextStrike=0;localStrike=null;epoch++;room=code;team=id;lastVersion=0;lastStamp=-1;packet=0;flights=0;pending=[];seq=0;was=0;connected=true
  m=me=localHero=null;resetInput();needSync=false;point=cursor=remembered=null;buildMode='';focus=-1;rotation=0
  modal.close();modal.dataset.lock='';$('construction').hidden=true
@@ -253,6 +261,7 @@ function input(){
 function accept(r,sent,requestId){
  if(r.version<lastVersion||r.version===lastVersion&&r.stamp<=lastStamp)return
  let prev=m,old=me
+ trackMotion(r.state,prev,performance.now()/1000)
  lastVersion=r.version;lastStamp=r.stamp;m=r.state;me=m.players.find(p=>p.id===r.you)
  const reset=old&&(prev.round!==m.round||old.revive||me.revive||me.life!==old.life||m.phase==='lobby'&&prev.phase!=='lobby')
  if(reset){goal=null;remembered=null;localHero=null;localStrike=null;nextStrike=0}
@@ -276,6 +285,10 @@ function accept(r,sent,requestId){
    if(['won','lost'].includes(m.phase))results()
    else if(modal.dataset.lock){modal.dataset.lock='';modal.close()}
  }else if(['won','lost'].includes(m.phase)&&prev.host!==m.host)results()
+ if(prev&&prev.round===m.round){
+   const ping=m.pings?.find(s=>s.id!==me.id&&!prev.pings?.some(b=>b.id===s.id&&b.t===s.t))
+   if(ping){sound(925,.18);toast((m.players.find(p=>p.id===ping.id)?.name||'대원')+' · 지원 요청!  전술 지도 확인',1800)}
+ }
  if(m.effects.length&&m.effects.at(-1).id>was){const fx=m.effects.at(-1);was=fx.id;sound(fx.type==='hit'?95:fx.type==='loot'?790:300)}
  lastUpdate=performance.now();render()
 }
@@ -285,8 +298,8 @@ async function sync(force=false){
  const now=performance.now()
  if(force)needSync=true
  const active=m.phase==='night'||me.moving||goal||pending.length
- const gap=connected?(active?75:m.phase==='day'?175:500):900
- if(flights>=(needSync?2:1)||now-lastSend<(needSync?30:gap))return
+ const [gap,limit]=cadence(rtt,active,m.phase,needSync,connected)
+ if(flights>=limit||now-lastSend<gap)return
  if(now-lastUpdate>5000&&connected){connected=false;toast('서버에 다시 연결하는 중…')}
  let activeEpoch=epoch
  lastSend=now;flights++;needSync=false
@@ -294,11 +307,27 @@ async function sync(force=false){
  try{
    let r=await post({op:'sync',token,code:room,team,packet:requestId,actions:pending,input:sent})
    if(activeEpoch!==epoch)return
+   const elapsed=performance.now()-now
+   rtt=rtt ? .8*rtt+.2*elapsed : elapsed
    if(r.gone){leave(false);$('error').textContent=r.error;return}
    if(r.state?.team&&r.state.team!==team){followTeam(r);return}
-   if(r.state){if(!connected)toast('다시 연결됐어요');connected=true;accept(r,sent,requestId)}
- }catch{if(activeEpoch===epoch&&performance.now()-lastUpdate>3000){connected=false;toast('서버에 다시 연결하는 중…')}}
+   if(r.state){rejected=0;if(!connected)toast('다시 연결됐어요');connected=true;accept(r,sent,requestId)}
+ }catch{
+   if(activeEpoch===epoch&&++rejected>=2&&connected&&performance.now()-lastUpdate>2300){
+     connected=false;toast('서버에 다시 연결하는 중…')
+   }
+ }
  finally{if(activeEpoch===epoch)flights--}
+}
+function showConnection(now){
+ if(!m||m.practice)return
+ if(now-lastMeter<450)return
+ lastMeter=now
+ const warning=!connected||now-lastUpdate>3200
+ const icon=$('connection')
+ icon.className=warning?'offline':rtt>550?'late':''
+ const text=warning?'재연결 중':rtt?Math.round(rtt)+' ms':'연결 중'
+ if(icon.textContent!==text)icon.textContent=text
 }
 function html(id,text){if($(id).cached!==text){$(id).innerHTML=text;$(id).cached=text}}
 const numbers=arr=>'<div class="nums">'+arr.map((v,i)=>'<span title="'+items[i]+'">'+symbol(icons[i],25)+v+'</span>').join('')+'</div>'
@@ -307,6 +336,12 @@ const remain=()=>m.total-m.count+m.enemies.length+(m.bank?.queue.length||0)
 
 function render(){
  let core=m.build[0],lobby=m.phase==='lobby',day=m.phase==='day',night=m.phase==='night',party=m.players.length
+ $('radar').hidden=!day&&!night
+ $('connection').hidden=!!m.practice
+ $('radar').classList.toggle('signal',!!m.pings?.length)
+ $('stock').classList.toggle('danger',core.hp<core.max*.35)
+ const warning=day&&m.left<=6
+ if(warning&&!$('clock').classList.contains('lastSeconds'))sound(470,.25)
  $('market').hidden=!team&&!m.practice
  if(!$('market').hidden){
    $('market').disabled=lobby
@@ -315,10 +350,10 @@ function render(){
  html('stock','<div class="row"><strong>기지 Lv.'+core.lv+'</strong>'+core.hp+' / '+core.max+'</div>'+meter(core.hp,core.max)+numbers(m.stock))
  html('bag','<div class="row"><strong>배낭 '+bagSize(me)+'/18</strong><span class="cost">'+symbol('heart',16)+Math.ceil(me.hp)+'</span></div>'+numbers(me.bag))
  html('clock',lobby?group+(team?team+'조 대기실':'대기실')+' <b>'+party+' / 4</b>':'<b>'+m.day+'일차</b>'+(day?'낮 <em>'+Math.ceil(m.left)+'초</em>':night?'밤 <em>적 '+remain()+'</em>':'종료')+(team?' <small>'+duration(m.survived||0)+'</small>':''))
- $('clock').classList.toggle('lastSeconds',day&&m.left<=5)
+ $('clock').classList.toggle('lastSeconds',warning)
  html('crew',m.players.map(p=>'<div class="member" style="color:'+colors[p.id]+'"><i style="background:currentColor"></i>'+safe(p.name)+(p.id===m.host?' ♛':'')+(p.online?'':' · 접속 끊김')+'</div>').join(''))
  if(buildMode)html('mission',buildMode==='wall'?'방벽 · 빈 땅 선택 · R 회전':'화살탑 · 빈 땅 선택 · 점선은 사거리')
- else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'선생님의 시작 신호를 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?('밤 습격 · '+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'4 방벽 · 5 화살탑')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
+ else html('mission',lobby?(host()?'방 코드를 눌러 초대하고 준비되면 시작하세요':team?'선생님의 시작 신호를 기다려 주세요':'방장이 게임을 시작하면 낮이 됩니다'):me.revive?'부활까지 '+Math.ceil(me.revive)+'초':day?((warning?'곧 밤! ':'밤 습격 · ')+nightly[Math.min(4,m.day-1)].map(s=>sides[s]).join(' / ')+'　'+(m.bank?.queue.length?'추가 적 '+m.bank.queue.length+'마리':bagSize(me)===18?'배낭 가득! 기지에 보관하세요':'4 방벽 · 5 화살탑')):night?(matchMedia('(pointer:coarse)').matches?'공격 버튼을 끌고 놓아 발사':'마우스로 방향 · 우클릭 또는 Space 공격'):'')
  $('phase').hidden=!host()||!(lobby||day)
  $('phase').classList.toggle('skip',day);html('phase',lobby?symbol('swords',26)+'첫날 시작':'밤 시작')
  if((lobby||me.revive||!day&&!night)&&buildMode)setMode('')
@@ -389,7 +424,7 @@ function blueprint(){
  }
  $('install').hidden=!touchBuild
  $('install').disabled=!!error
- return {point:candidate,error,queued}
+ return {kind:buildMode,point:candidate,error,queued}
 }
 function install(){
  const plan=blueprint()
@@ -402,7 +437,9 @@ function rotate(){rotation=1-rotation;sound(480)}
 $('wall').onclick=()=>setMode('wall');$('tower').onclick=()=>setMode('tower')
 $('cancelBuild').onclick=()=>setMode('');$('rotate').onclick=rotate;$('install').onclick=install
 window.addEventListener('keydown',e=>{
- if(!m||modal.open||e.ctrlKey||e.metaKey||e.altKey)return
+ if(!m||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.code==='KeyM'&&!e.repeat&&(!modal.open||$('mapBoard'))){e.preventDefault();mapUI.open();return}
+ if(modal.open)return
  const k=e.code
  if(k==='Space'||k.startsWith('Arrow'))e.preventDefault()
  if(e.repeat)return
@@ -438,7 +475,7 @@ field.onpointerdown=e=>{
  }
  remembered=null
  let loc=coords(e.clientX,e.clientY),idx=near(m,me,loc,24)
- if(e.button===2||m.enemies.some(en=>Math.hypot(en.x-loc.x,en.y-14-loc.y)<(en.type>=2?24:16))){
+ if(e.button===2||m.enemies.some(en=>Math.hypot((en.sx??en.x)-loc.x,(en.sy??en.y)-14-loc.y)<(en.type>=2?24:16))){
    pointerAim={x:e.clientX,y:e.clientY};goal=null;facing();strike();return
  }
  pointerAim=null
@@ -487,6 +524,13 @@ if(query.has('teacher')&&!school.resume(query.get('teacher')))toast('수업방�
 if(urlCode){$('code').value=urlCode.slice(0,6);showCode(true);if(local('woodKey'+urlCode))connect('join',Number(local('woodTeam'+urlCode))||0);else $('name').focus()}
 // Inactive tabs do not receive animation frames. Keep their room membership until disconnected.
 setInterval(()=>{if(document.hidden&&m)sync()},2300)
+function catchUp(){
+ if(!m||m.practice||document.hidden)return
+ lastSend=0;lastMeter=0;sync(true)
+}
+window.addEventListener('online',catchUp)
+document.addEventListener('visibilitychange',catchUp)
+window.addEventListener('offline',()=>{if(m&&!m.practice){connected=false;lastMeter=0;toast('인터넷 연결을 기다리고 있어요')}})
 let last=0,hasDrawn=false,soloRedraw=0
 function practiceFrame(dt,now){
  if(modal.open||document.hidden||m.phase==='lost')return
@@ -513,13 +557,14 @@ function loop(now){
  if(localStrike&&now/1000-localStrike.start>1.25)localStrike=null
  if(m?.practice)practiceFrame(dt,now)
  else if(m){
-   movement(dt);sync()
+   movement(dt);sync();showConnection(now)
    if($('homeBase').hidden!== (!!buildMode||dist(me)<85))$('homeBase').hidden=!!buildMode||dist(me)<85
-   if(m.phase==='night')m.clock+=dt
+   if(m.sampleTime!==undefined)m.clock=m.sampleClock+cap(now/1000-m.sampleTime,0,.5)
  }else if(!$('classroom').hidden&&hasDrawn)return
  hasDrawn=true
  draw(m||demo,me,now/1000,dt,focus,goal,!m,1,m?blueprint():null,{localStrike,aim:!buildMode&&!modal.open})
  if(m){
+   mapUI.refresh(now)
    const tags=$('tags')
    while(tags.children.length>m.players.length)tags.lastChild.remove()
    m.players.forEach((p,j)=>{
