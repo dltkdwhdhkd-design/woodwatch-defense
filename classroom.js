@@ -2,7 +2,7 @@ import {reportView} from './reports.js'
 import {gameURL,inSeoul} from './network.js'
 import {watchClass} from './spectate.js'
 import {duration,standings} from './economy.js'
-import {colors} from './world.js'
+import {colors,maxTeams} from './world.js'
 // The directory has its own session. A shared invitation never carries teacher authority.
 export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,toast}){
  const $=id=>document.getElementById(id),root=$('classroom')
@@ -32,14 +32,16 @@ export function classroomUI({post,local,randomKey,safe,symbol,glyph,join,name,to
    session++
    show('수업방 만들기',
      '<p>한 조에 최대 <strong>4명</strong>이 들어갑니다. 교사는 별도 화면에서 모든 조의 진행 상황을 확인할 수 있어요.</p>'+
-     '<label for="groupCount">모둠 수</label><div class="counter"><button id="minus" class="plain" aria-label="한 조 줄이기">−</button><input type="number" id="groupCount" min="1" max="12" step="1" value="6"><button id="plus" class="plain" aria-label="한 조 늘리기">+</button></div>'+
+     '<label for="groupCount">모둠 수</label><div class="counter"><button id="minus" class="plain" aria-label="한 조 줄이기">−</button><input type="number" id="groupCount" min="1" max="'+maxTeams+'" step="1" value="6"><button id="plus" class="plain" aria-label="한 조 늘리기">+</button></div>'+
      '<p id="capacity"></p><div id="classError" class="error"></div><button id="openClass" class="gold wide">수업방 열기</button>',true)
    const count=$('groupCount')
    const update=n=>{
-     if(n)count.value=Math.max(1,Math.min(12,(Number(count.value)||1)+n))
-     const num=Number(count.value),ok=Number.isInteger(num)&&num>=1&&num<=12
+     if(n)count.value=Math.max(1,Math.min(maxTeams,(Number(count.value)||1)+n))
+     const num=Number(count.value),ok=Number.isInteger(num)&&num>=1&&num<=maxTeams
+     $('minus').disabled=saving||num<=1
+     $('plus').disabled=saving||num>=maxTeams
      $('openClass').disabled=!ok
-     $('capacity').textContent=ok?num+'개 조 · 학생 최대 '+(4*num)+'명':'1부터 12까지 입력하세요.'
+     $('capacity').textContent=ok?num+'개 조 · 학생 최대 '+(4*num)+'명':'1부터 '+maxTeams+'까지 입력하세요.'
    }
    $('minus').onclick=()=>update(-1);$('plus').onclick=()=>update(1)
    count.oninput=()=>update(0);update(0)
