@@ -42,8 +42,8 @@ export function raidIssue(src,dst,type,n){
 }
 // Smaller early income is shared by the whole classroom team.
 export function earnGold(m,source,value){
- if(!m.team&&!m.practice)return
- const b=m.bank,early=m.team&&m.day<=2
+ if(!m.bank)return
+ const b=m.bank,early=!m.practice&&m.day<=2
  if(!early){b.gold+=value;return}
  const first=m.day===1
  if(source==='dawn'){b.gold+=first?4:6;return}

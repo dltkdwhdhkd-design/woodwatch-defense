@@ -67,13 +67,26 @@ export const towerRange=s=>model(s).range+12*((s.lv||1)-1)
 export const slowFactor=e=>e.frost>0?(e.type===3||e.type===8?.78:.55):1
 export const title={wall:'방벽',tower:'화살탑'}
 export const SPEED=150
-export const siteAt=(m,i)=>sites[i]||m.pieces.find(s=>s.id===i)
+export const shopId=999
+export const nightShop=m=>m.phase==='night'&&m.day>=5?m.shop:null
+export const siteAt=(m,i)=>i===shopId?nightShop(m):sites[i]||m.pieces.find(s=>s.id===i)
+// Search a ring outside the castle, then expand if the team's defenses occupy it.
+export function locateShop(m){
+ for(let d=174;d<=494;d+=40)for(let i=0;i<32;i++){
+   const a=((m.day-5)*9+i)*Math.PI/16
+   const spot={x:Math.round(Math.cos(a)*d),y:Math.round(Math.sin(a)*d),kind:'shop',id:shopId}
+   if(sites.every(s=>dist(s,spot)>48)&&m.pieces.every(s=>boxDistance(s,spot)>36))return spot
+ }
+ // The merchant can still be reached through friendly fortifications.
+ return {kind:'shop',id:shopId,x:0,y:114}
+}
 export const size=s=>s.kind==='wall'?(s.side?[5,30]:[30,5]):s.kind==='tower'?[11,10]:[33,26]
 export const boxDistance=(s,p)=>{
  const [w,h]=size(s)
  return Math.hypot(Math.max(0,Math.abs(s.x-p.x)-w),Math.max(0,Math.abs(s.y-p.y)-h))
 }
 export function within(s,p){
+ if(s.kind==='shop')return dist(s,p)<=42
  if(s.kind==='node')return dist(s,p)<=43
  if(s.kind==='core')return boxDistance({kind:'core',x:0,y:0},p)<=23
  return boxDistance(s,p)<=28
@@ -85,6 +98,7 @@ export function buildError(m,s,ignore=0){
  const [x,y]=size(s)
  if(Math.abs(s.x)+x>edgeX||Math.abs(s.y)+y>edgeY)return '지도 안에 설치하세요'
  if(Math.abs(s.x)<x+36&&Math.abs(s.y)<y+27)return '중앙 성과 겹쳐요'
+ if(nightShop(m)&&boxDistance(s,m.shop)<27)return '야간 상점과 겹쳐요'
  if(sites.some(q=>q.kind==='node'&&boxDistance(s,q)<11))return '채집 장소와 겹쳐요'
  for(const b of m.pieces){
    if(ignore&&b.id===ignore)continue
@@ -117,6 +131,8 @@ export function placement(m,kind,side,x,y,variant=0){
 }
 export function near(m,p,at=p,r=37){
  let best=-1,d=r
+ const shop=nightShop(m)
+ if(shop&&(dist(shop,at)<r||at!==p&&Math.abs(at.x-shop.x)<26&&at.y<shop.y&&at.y>shop.y-47))return shopId
  sites.forEach((s,i)=>{
    if(s.kind==='node'&&m.build[i].ready>m.clock)return
    let n=dist(s,at)
@@ -141,7 +157,9 @@ export function options(m,p,i){
  if(!s)return []
  const b=m.build[i]||s,l=b.lv,out=[]
  const add=(name,cost,cmd)=>out.push({name,cost,cmd})
- if(s.kind==='node'){
+ if(s.kind==='shop'){
+   add('야간 상점',[],'visit')
+ }else if(s.kind==='node'){
    add(s.item===3?'보급 상자 열기':items[s.item]+' 채집',[], 'take')
  }else if(s.kind==='core'){
    if(bagSize(p))add('창고에 보관',[],'store')

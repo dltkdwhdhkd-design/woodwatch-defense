@@ -1,6 +1,6 @@
 import {screenPoint} from './motion.js'
 import {attacks,weaponStats} from './sim.js'
-import {sites,colors,dist,cap,size,siteAt,towerRange,gearLevel,terrainWidth as W,terrainHeight as H} from './world.js'
+import {nightShop,sites,colors,dist,cap,size,siteAt,towerRange,gearLevel,terrainWidth as W,terrainHeight as H} from './world.js'
 const ink='#171830'
 const paper=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
 const mainScreen=document.querySelector('#field')
@@ -970,6 +970,36 @@ function glow(x,y,r,color){
  gradient.addColorStop(0,color);gradient.addColorStop(1,'transparent')
  box(x-r,y-r,r*2,r*2,gradient)
 }
+// Lanterns, striped awning and an animated coin above the night market.
+function marketStall(s,t,focused){
+ place(s.x,s.y,()=>{
+   oval(0,1,29,8,'#14182988')
+   glow(0,-18,54,'#ffd46972')
+   frame(-20,-31,40,32,'#5c3431')
+   frame(-15,-25,30,20,'#30233c')
+   for(const x of [-18,16])box(x,-25,3,23,'#ce894b')
+   for(let i=0;i<7;i++){
+     const x=i*7-24
+     poly([x,-23,x+6,-23,(x+6)*.76,-37,x*.76,-37],i%2?'#ffdc91':'#b6404b')
+     frame(x-1,-24,9,6,i%2?'#fff3b4':'#f96358')
+     box(x,-19,7,2,i%2?'#eba254':'#9d3348')
+   }
+   frame(-19,-38,39,4,'#ec9949')
+   frame(-22,-8,45,10,'#935239')
+   box(-20,-7,41,2,'#ffd471')
+   for(const x of [-21,21]){
+     frame(x-3,-17,7,9,'#ff9b45')
+     box(x-1,-15,3,4,'#fff2a5')
+   }
+   for(const x of [-11,-6,6,11])oval(x,-10,3,2,x<0?'#96acc5':'#aa74ef')
+   oval(0,-13,5,5,'#e8ab78');box(-5,-17,11,3,'#5ec0b4')
+   box(-2,-13,1,2,ink);box(2,-13,1,2,ink)
+   const h=-50+Math.sin(t*3)*2
+   oval(0,h,9,9,ink);oval(0,h,7,7,'#f49825');oval(0,h-1,6,6,'#ffdf51')
+   box(-1,h-4,3,7,'#bf6819');star(6,h-6,'#fff4aa',2)
+   if(focused)box(-21,5,43,2,'#fff18c')
+ })
+}
 const iconsByNode=[logs,stonePile,crystals,chest]
 const oldPositions=new Map()
 let lastScene=null
@@ -1044,6 +1074,7 @@ export function draw(m,me,t,dt,highlight,goal,home=false,zoom=1,blueprint=null,o
    for(let p of m.players)glow(p.x,p.y-10,68,'#c6d8ff66')
    g.restore()
  }
+ if(nightShop(m))marketStall(m.shop,t,highlight===m.shop.id)
  if(home||sky<.3){
    g.save();g.globalAlpha=.065
    for(let i=0;i<11;i++){
